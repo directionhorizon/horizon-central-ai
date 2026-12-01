@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860">
+  <title>Organigramme — HORIZON CENTRAL AI en logique B (hybride)</title>
+  <defs>
+    <marker id="flecheBleue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="flecheOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="flecheRouge" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ef4444"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="860" fill="#030712"/>
+  <text x="40" y="52" font-family="Segoe UI, Arial" font-size="24" fill="#e2e8f0">ORGANIGRAMME — HORIZON CENTRAL AI en logique B (hybride)</text>
+  <text x="40" y="78" font-family="Segoe UI, Arial" font-size="13" fill="#94a3b8">En ligne d'abord · le local n'est qu'un secours · un conflit n'est jamais écrasé</text>
+
+  <!-- 1. Reference -->
+  <rect x="40" y="100" width="720" height="60" rx="10" fill="#0b1220" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="60" y="124" font-family="Segoe UI, Arial" font-size="15" fill="#e2e8f0">RÉFÉRENCE — fait foi</text>
+  <text x="60" y="144" font-family="Segoe UI, Arial" font-size="12" fill="#94a3b8">Supabase (PostgREST) · primary_store = supabase</text>
+
+  <!-- 1 -> 2 : push / pull -->
+  <line x1="400" y1="162" x2="400" y2="206" stroke="#38bdf8" stroke-width="1.5" marker-start="url(#flecheBleue)" marker-end="url(#flecheBleue)"/>
+  <text x="412" y="189" font-family="Segoe UI, Arial" font-size="11" fill="#38bdf8">push / pull (worker actif)</text>
+
+  <!-- 2. VPS -->
+  <rect x="40" y="210" width="720" height="248" rx="10" fill="#0b1220" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="60" y="236" font-family="Segoe UI, Arial" font-size="15" fill="#e2e8f0">VPS — /opt/horizon — MOTEUR 1 · toujours actif</text>
+  <rect x="56" y="248" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="266" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">HORIZON CORE (core.py)</text>
+  <text x="72" y="282" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">planifie · route · supervise · journalise</text>
+  <rect x="56" y="294" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="312" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">Systèmes d'orchestration enregistrés</text>
+  <text x="72" y="328" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">MARKETING 360 · FIRST AGENTIC SYSTEM</text>
+  <rect x="56" y="340" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="358" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">Exécution</text>
+  <text x="72" y="374" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">orchestrator_engine · native_engine · gate d'outils · approbations</text>
+  <rect x="56" y="386" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="404" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">SQLite = copie locale (secondary_store)</text>
+  <text x="72" y="420" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">interface /opt/horizon/dist servie par le même processus</text>
+
+  <!-- Poste mode A -->
+  <rect x="790" y="210" width="450" height="112" rx="10" fill="#0b1220" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="810" y="238" font-family="Segoe UI, Arial" font-size="15" fill="#e2e8f0">POSTE — mode A (état actuel)</text>
+  <text x="810" y="262" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">Fenêtre Edge/Chrome en mode application</text>
+  <text x="810" y="282" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">aucun moteur local ne tourne</text>
+  <text x="810" y="302" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">en ligne : tout passe par le VPS</text>
+  <line x1="790" y1="266" x2="764" y2="266" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#flecheBleue)"/>
+
+  <!-- 2 -> 3 : bascule hors ligne -->
+  <line x1="400" y1="462" x2="400" y2="512" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="6 5" marker-start="url(#flecheOrange)" marker-end="url(#flecheOrange)"/>
+  <text x="412" y="492" font-family="Segoe UI, Arial" font-size="11" fill="#f59e0b">hors ligne : bascule (logique B seulement)</text>
+
+  <!-- 3. Poste : moteur local -->
+  <rect x="40" y="516" width="720" height="250" rx="10" fill="#0b1220" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="60" y="542" font-family="Segoe UI, Arial" font-size="15" fill="#e2e8f0">POSTE — MOTEUR 2 · seulement en logique B</text>
+  <rect x="56" y="554" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="572" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">HORIZON CORE local — même code</text>
+  <text x="72" y="588" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">mais aucun modèle joignable : pas de plan, pas de mission</text>
+  <rect x="56" y="600" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="618" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">SQLite backend/data/horizon.db (496 Ko)</text>
+  <text x="72" y="634" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">copie du poste, séparée de celle du VPS</text>
+  <rect x="56" y="646" width="688" height="42" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="664" font-family="Segoe UI, Arial" font-size="12.5" fill="#e2e8f0">sync_outbox · sync_conflicts · sync_state</text>
+  <text x="72" y="680" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">les écritures s'empilent, rien ne part tout seul</text>
+  <rect x="56" y="692" width="688" height="42" rx="8" fill="#1c1113" stroke="#ef4444"/>
+  <text x="72" y="710" font-family="Segoe UI, Arial" font-size="12.5" fill="#ef4444">NON RACCORDÉ à la référence</text>
+  <text x="72" y="726" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">ni HORIZON_SUPABASE_URL ni HORIZON_SUPABASE_KEY sur le poste</text>
+
+  <!-- 3 -> 1 : le maillon manquant -->
+  <polyline points="760,712 1250,712 1250,130 764,130" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#flecheRouge)"/>
+  <text x="790" y="702" font-family="Segoe UI, Arial" font-size="11" fill="#ef4444">maillon manquant : ce qui est écrit hors ligne ne remonte pas</text>
+
+  <!-- Ressource externe -->
+  <rect x="790" y="560" width="450" height="110" rx="10" fill="#0b1220" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="810" y="588" font-family="Segoe UI, Arial" font-size="15" fill="#e2e8f0">RESSOURCE EXTERNE</text>
+  <text x="810" y="612" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">Fournisseur LLM (Gemini) — distant</text>
+  <text x="810" y="632" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">indispensable pour planifier et exécuter</text>
+  <text x="810" y="652" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">hors ligne : no_model, aucune mission possible</text>
+
+  <text x="40" y="820" font-family="Segoe UI, Arial" font-size="11" fill="#64748b">Légende : vert = fait foi · bleu = en ligne · orange = secours local · rouge = manquant · source : HORIZON.ps1 et GET /api/v1/sync/status (2026-01-12)</text>
+</svg>

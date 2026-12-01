@@ -75,26 +75,37 @@ flowchart TB
   EXE2 -.->|"hors ligne : aucun modèle joignable<br/>⇒ pas de plan, pas de mission"| LLM
 ```
 
-## 3. Le même organigramme, en texte
+## 3. Organigramme lisible, de haut en bas
+
+**Le dessin** : ouvrir `docs/ORGANIGRAMME_MODE_B.svg` (même style que
+`ORGANIGRAMME_HORIZON.svg`). **La version texte**, dans l'ordre de lecture :
 
 ```
-RÉFÉRENCE (fait foi)
-└── Supabase / PostgREST ......... primary_store = supabase
+1. RÉFÉRENCE — fait foi
+      Supabase (PostgREST) — primary_store = supabase
+      · ce qui monte : la file locale, poussée par le worker actif
+      · règle : un conflit n'est jamais écrasé, un humain tranche
 
-VPS — /opt/horizon — moteur 1 (toujours actif)
-├── HORIZON CORE ................. planifie · route · supervise · journalise
-├── Systèmes d orchestration ..... MARKETING 360 · FIRST AGENTIC SYSTEM
-├── Exécution ..................... orchestrator_engine · native_engine · gate d outils
-├── SQLite (secondary_store) ...... copie locale de la référence
-└── Interface /opt/horizon/dist ... servie par le même processus
+2. VPS — /opt/horizon — MOTEUR 1, toujours actif
+      2.1 HORIZON CORE (core.py) ......... planifie · route · supervise · journalise
+      2.2 Systèmes enregistrés ........... MARKETING 360 · FIRST AGENTIC SYSTEM
+      2.3 Exécution ...................... orchestrator_engine · native_engine · gate d'outils
+      2.4 SQLite (copie locale) .......... + interface /opt/horizon/dist, même processus
 
-POSTE — moteur 2 (uniquement en secours)
-├── Fenêtre application (Edge/Chrome)
-├── HORIZON CORE local ............ même code, base propre (backend/data/horizon.db)
-├── sync_outbox / sync_conflicts .. file locale des écritures
-└── Raccordement à la référence ... ❌ absent aujourd hui
+3. POSTE — mode A, ce qui existe aujourd'hui
+      3.1 fenêtre Edge/Chrome en mode application
+      3.2 en ligne : tout passe par le VPS, aucun moteur local
 
-RESSOURCE EXTERNE
+4. POSTE — MOTEUR 2, uniquement si on active la logique B (hors ligne)
+      4.1 HORIZON CORE local (même code) . mais aucun modèle joignable : pas de mission
+      4.2 backend/data/horizon.db ........ copie du poste (496 Ko), séparée de celle du VPS
+      4.3 sync_outbox · sync_conflicts ... les écritures s'empilent, rien ne part tout seul
+      4.4 Raccordement à la référence .... MANQUANT (ni HORIZON_SUPABASE_URL ni _KEY)
+
+5. RESSOURCE EXTERNE — les deux moteurs en dépendent pour l'IA
+      Fournisseur LLM (Gemini) — distant : hors ligne, no_model
+```
+
 ## 4. Qui fait foi, selon le régime
 
 | Régime | Qui fait foi | Ce que peut faire le poste | Ce qui se passe à la reprise |
