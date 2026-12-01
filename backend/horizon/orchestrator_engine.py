@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 import uuid
 from typing import Any
 
@@ -61,6 +62,21 @@ def _max_steps(system: dict[str, Any]) -> int:
     except (TypeError, ValueError):
         value = 6
     return max(2, min(value, MAX_STEPS_HARD))
+
+
+def _limits(system: dict[str, Any]) -> dict[str, int]:
+    """Plafonds d'exécution configurables (0 = illimité)."""
+
+    def _int(key: str, default: int = 0) -> int:
+        try:
+            return max(0, int(_config(system).get(key) or default))
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "max_tokens": _int("max_tokens", 0),
+        "max_duration_s": _int("max_duration_s", 0),
+    }
 
 
 PLAN_PROMPT = """Tu es le planificateur de HORIZON CENTRAL AI pour le système « {system} ».
@@ -180,8 +196,12 @@ def _contributions_text(outputs: list[dict[str, Any]]) -> str:
 
 async def plan_steps(
     provider: dict[str, Any], system: dict[str, Any], mission: dict[str, Any], agents: list[dict[str, Any]]
-) -> list[dict[str, str]]:
-    """Décompose la mission et route chaque étape vers un agent du système."""
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    """Décompose la mission et route chaque étape vers un agent du système.
+
+    Renvoie aussi la consommation réelle de l'appel de planification (auparavant
+    perdue), pour que le comptage d'une mission couvre **tous** les appels LLM.
+    """
     limit = _max_steps(system)
     prompt = PLAN_PROMPT.format(
         system=system.get("name") or system.get("id"),
@@ -194,7 +214,8 @@ async def plan_steps(
         f"Description : {mission.get('description') or '(aucune)'}"
     )
     result = await _chat(provider, prompt, request)
-    return _select_steps(_extract_json(result.get("content") or ""), agents, limit)
+    steps = _select_steps(_extract_json(result.get("content") or ""), agents, limit)
+    return steps, (result.get("usage") or {})
 
 
 async def consolidate(
@@ -234,7 +255,7 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
     except native_engine.NativeEngineError as error:
         raise OrchestrationError(str(error)) from error
 
-    steps = await plan_steps(provider, system, mission, agents)
+    steps, plan_usage = await plan_steps(provider, system, mission, agents)
     for index, step in enumerate(steps):
         missions_repo.add_step(
             db,
@@ -258,9 +279,32 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
     )
 
     outputs: list[dict[str, Any]] = []
-    usage_items: list[dict[str, Any]] = [{"steps": len(rows)}]
+    usage_items: list[dict[str, Any]] = [plan_usage, {"steps": len(rows)}]
     failures = 0
+    limits = _limits(system)
+    started = time.monotonic()
+    stop_reason = ""
     for row in rows:
+        if not stop_reason:
+            used = _merge_usage(usage_items).get("total_tokens", 0) or 0
+            if limits["max_tokens"] and used >= limits["max_tokens"]:
+                stop_reason = f"plafond de tokens atteint ({limits['max_tokens']})"
+            elif limits["max_duration_s"] and (time.monotonic() - started) > limits["max_duration_s"]:
+                stop_reason = f"plafond de duree atteint ({limits['max_duration_s']} s)"
+        if stop_reason:
+            # Arrêt propre : les étapes restantes ne sont pas exécutées, elles sont tracées.
+            missions_repo.update_step(db, mission["id"], row["id"], {"status": "skipped"})
+            events.emit(
+                db,
+                event_type="step.cancelled",
+                mission_id=mission["id"],
+                orchestrator_id=system["id"],
+                step_id=row["id"],
+                agent_id=row.get("assigned_agent_id") or "",
+                status="skipped",
+                proof={"reason": stop_reason},
+            )
+            continue
         agent = next((a for a in agents if a["id"] == row.get("assigned_agent_id")), coordinator)
         events.emit(
             db,
@@ -351,22 +395,28 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
 
     final = await consolidate(provider, system, mission, outputs)
     usage_items.append(final.get("usage") or {})
+    final_status = (
+        "limit_reached"
+        if stop_reason
+        else ("completed" if failures == 0 else "completed_with_errors")
+    )
     events.emit(
         db,
         event_type="mission.completed",
         mission_id=mission["id"],
         orchestrator_id=system["id"],
-        status="completed" if failures == 0 else "completed_with_errors",
+        status=final_status,
         proof={
             "steps": len(rows),
             "failures": failures,
+            "reason": stop_reason,
             "agents": sorted({item["agent"] for item in outputs}),
             "tokens": _merge_usage(usage_items).get("total_tokens"),
         },
     )
     return {
         "run_id": f"native-orch-{uuid.uuid4()}",
-        "status": "completed" if failures == 0 else "completed_with_errors",
+        "status": final_status,
         "output": final["content"],
         "usage": _merge_usage(usage_items),
         "runtime": {
@@ -377,6 +427,7 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
             "model": final.get("model"),
             "steps": len(rows),
             "failures": failures,
+            "stop_reason": stop_reason,
             "agents": sorted({item["agent"] for item in outputs}),
             "detail": [
                 {"step": item["step"], "agent": item["agent"], "ok": "error" not in item}

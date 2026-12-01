@@ -303,7 +303,13 @@ async def dispatch_mission(
         )
         terminal = result.status not in NON_TERMINAL
         mission_status = result.status if terminal else "running"
-        if mission_status not in ("completed", "failed", "cancelled"):
+        if mission_status == "limit_reached":
+            # Le motif exact (« plafond atteint ») reste porté par l'exécution
+            # (`runtime.stop_reason`, statut de run) et par les événements. La
+            # mission est mise en pause : les statuts autorisés en base ne
+            # comportent pas encore de valeur dédiée (migration à décider).
+            mission_status = "paused"
+        elif mission_status not in ("completed", "failed", "cancelled"):
             mission_status = "running"
         step_status = {"completed": "completed", "failed": "failed", "cancelled": "skipped"}.get(
             mission_status, "running"

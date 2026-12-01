@@ -127,11 +127,12 @@ def test_mission_multi_agents_de_bout_en_bout(client, provider, monkeypatch):
     # --- Sortie finale consolidée ---
     assert final["output"].startswith("Contribution hors ligne")
 
-    # --- Comptage de consommation : comportement actuel verrouillé ---
-    # étapes + consolidation ; l'appel de planification reste hors comptage (limite connue).
+    # --- Comptage de consommation : tous les appels LLM sont désormais comptés ---
+    # planification + une exécution par étape + consolidation.
     assert final["usage"]["steps"] == STEPS
-    assert final["usage"]["total_tokens"] == STEPS * TOKENS_PER_CALL + TOKENS_PER_CALL
+    assert final["usage"]["total_tokens"] == (STEPS + 2) * TOKENS_PER_CALL
     assert calls["n"] == STEPS + 2, "1 planification + une exécution par étape + 1 consolidation"
+    assert final["runtime"]["stop_reason"] == ""
 
     # Remise en état : le système reste mono-agent pour les autres tests.
     client.patch(f"/api/v1/orchestrators/{SYSTEM_ID}", json={"config": {}})

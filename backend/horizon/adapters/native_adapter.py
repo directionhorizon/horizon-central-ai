@@ -64,7 +64,11 @@ class NativeHorizonAdapter(OrchestratorAdapter):
                         "finished_at": now(),
                     },
                 )
-        return DispatchResult(run_id=result["run_id"], status="completed", replayed=False)
+        return DispatchResult(
+            run_id=result["run_id"],
+            status=str(result.get("status") or "completed"),
+            replayed=False,
+        )
 
     async def status(self, row: dict[str, Any], run_ref: str) -> dict[str, Any]:
         with connect() as db:
