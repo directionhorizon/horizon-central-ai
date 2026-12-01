@@ -21,6 +21,11 @@ import sqlite3
 from typing import Any
 
 from . import llm
+from .repositories import agents as agents_repo
+from .repositories import documents as documents_repo
+from .repositories import orchestrators as orchestrators_repo
+from .repositories import skills as skills_repo
+from .repositories import tools as tools_repo
 
 MAX_AGENTS = 6
 MAX_STEPS_DEFAULT = 4
@@ -408,3 +413,169 @@ async def propose(
         "provider": result.get("provider_name"),
         "ecriture": "aucune — la création est soumise à validation humaine",
     }
+
+
+class CreationError(AssistantError):
+    """Création refusée : le motif est lisible et exploitable."""
+
+
+def validate_for_creation(
+    db: sqlite3.Connection, proposition: dict[str, Any]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Vérifie une proposition validée AVANT toute écriture. Refuse au moindre doute."""
+    skills, tools = _catalog(db)
+    raw_system = proposition.get("systeme")
+    if not isinstance(raw_system, dict):
+        raise CreationError("Proposition incomplète : fiche système absente.")
+    name = str(raw_system.get("name") or "").strip()
+    if not name:
+        raise CreationError("Le nom du système est requis.")
+    if len(name) > 100:
+        raise CreationError("Le nom du système est trop long (100 caractères maximum).")
+    existing = {str(item.get("name") or "").strip().lower() for item in _systems(db)}
+    if name.lower() in existing:
+        raise CreationError(f"Un système nommé « {name} » existe déjà.")
+
+    config = raw_system.get("config") if isinstance(raw_system.get("config"), dict) else {}
+    system = {
+        "name": name[:100],
+        "kind": "horizon",
+        "version": str(raw_system.get("version") or "1.0.0")[:20],
+        "status": str(raw_system.get("status") or "inactive").strip(),
+        "description": str(
+            raw_system.get("description") or raw_system.get("description_fr") or ""
+        ).strip()[:4000],
+        "config": {
+            "orchestration": "multi-agent",
+            "max_steps": _int(config.get("max_steps"), MAX_STEPS_DEFAULT, 2, 12),
+            "max_tool_calls": _int(
+                config.get("max_tool_calls"), MAX_TOOL_CALLS_DEFAULT, 0, 5
+            ),
+            "max_tokens": _int(config.get("max_tokens"), MAX_TOKENS_DEFAULT, 1000, 500000),
+        },
+    }
+    if system["status"] not in ("active", "inactive", "disabled"):
+        raise CreationError("Statut de système invalide.")
+
+    raw_agents = proposition.get("agents")
+    if not isinstance(raw_agents, list) or not raw_agents:
+        raise CreationError("La proposition ne contient aucun agent.")
+    agents: list[dict[str, Any]] = []
+    invalid: list[str] = []
+    for raw in raw_agents:
+        if not isinstance(raw, dict):
+            raise CreationError("Fiche agent illisible dans la proposition.")
+        agent_name = str(raw.get("name") or "").strip()
+        if not agent_name:
+            raise CreationError("Chaque agent doit avoir un nom.")
+        role = str(raw.get("role") or "specialist").strip().lower()
+        if role not in ("orchestrator", "specialist"):
+            raise CreationError(f"Rôle invalide pour « {agent_name} ».")
+        granted_skills: list[str] = []
+        for skill_id in raw.get("competences") or []:
+            key = str(skill_id).strip()
+            if key not in skills:
+                invalid.append(f"compétence {key} (agent {agent_name})")
+            else:
+                granted_skills.append(key)
+        granted_tools: list[str] = []
+        for tool_id in raw.get("outils") or []:
+            key = str(tool_id).strip()
+            tool = tools.get(key)
+            if tool is None:
+                invalid.append(f"outil {key} (agent {agent_name})")
+                continue
+            if str(tool.get("risk") or "").lower() == "high" and role == "specialist":
+                invalid.append(f"outil à risque élevé interdit à un spécialiste : {key}")
+                continue
+            granted_tools.append(key)
+        agents.append(
+            {
+                "name": agent_name[:160],
+                "role": role,
+                "description": str(
+                    raw.get("description_fr") or raw.get("description") or ""
+                ).strip()[:4000],
+                "spec": str(raw.get("spec") or "").strip()[:8000],
+                "competences": granted_skills,
+                "outils": granted_tools,
+            }
+        )
+    if invalid:
+        raise CreationError(
+            "Création refusée — identifiants non valides : " + "; ".join(invalid[:10])
+        )
+    if sum(1 for agent in agents if agent["role"] == "orchestrator") != 1:
+        raise CreationError("Un système doit avoir exactement un agent coordinateur.")
+    return system, agents
+
+
+def create_from_proposition(
+    db: sqlite3.Connection,
+    *,
+    proposition: dict[str, Any],
+    project_id: str | None = None,
+) -> dict[str, Any]:
+    """Crée le système validé : système + agents + attributions + documents spec/soul."""
+    system, agents = validate_for_creation(db, proposition)
+    created = orchestrators_repo.create_orchestrator(
+        db,
+        {
+            "name": system["name"],
+            "kind": system["kind"],
+            "description": system["description"],
+            "endpoint": "",
+            "version": system["version"],
+            "status": system["status"],
+            "config": system["config"],
+        },
+    )
+    system_id = created["id"]
+
+    created_agents: list[dict[str, Any]] = []
+    for agent in agents:
+        row = agents_repo.create_agent(
+            db,
+            {
+                "orchestrator_id": system_id,
+                "name": agent["name"],
+                "role": agent["role"],
+                "description": agent["description"],
+                "spec": agent["spec"],
+            },
+        )
+        for skill_id in agent["competences"]:
+            skills_repo.attach_agent_skill(db, row["id"], skill_id)
+        for tool_id in agent["outils"]:
+            tools_repo.attach(db, row["id"], tool_id)
+        created_agents.append(
+            {
+                "id": row["id"],
+                "name": row["name"],
+                "role": row["role"],
+                "competences": agent["competences"],
+                "outils": agent["outils"],
+            }
+        )
+
+    documents: list[dict[str, Any]] = []
+    docs = proposition.get("documents_proposes")
+    docs = docs if isinstance(docs, dict) else {}
+    for key, label, tag in (("spec_md", "SPÉCIFICATION", "spec"), ("soul_md", "SOUL", "soul")):
+        content = str(docs.get(key) or "").strip()
+        if not content:
+            continue
+        documents.append(
+            documents_repo.create_document(
+                db,
+                {
+                    "project_id": project_id,
+                    "title": f"{system['name']} — {label} v{system['version']}",
+                    "content": content,
+                    "tags": f"{tag},system:{system_id}",
+                    "source": "assistant",
+                },
+            )
+        )
+
+    return {"systeme": created, "agents": created_agents, "documents": documents}

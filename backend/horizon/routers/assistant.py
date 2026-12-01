@@ -24,6 +24,15 @@ class SystemPropositionRequest(BaseModel):
     soul_md: str = Field(default="", max_length=20000)
 
 
+class SystemCreationRequest(BaseModel):
+    """Proposition **validée** par un humain : c'est elle qui est créée."""
+
+    systeme: dict
+    agents: list = Field(default_factory=list)
+    documents_proposes: dict = Field(default_factory=dict)
+    project_id: str | None = None
+
+
 @router.post("/systemes/proposition")
 async def proposer_systeme(
     payload: SystemPropositionRequest, actor: str = Depends(require_admin)
@@ -56,3 +65,38 @@ async def proposer_systeme(
             ),
         )
     return proposition
+
+
+@router.post("/systemes/creation", status_code=201)
+def creer_systeme(payload: SystemCreationRequest, actor: str = Depends(require_admin)):
+    """Crée le système validé : système + agents + attributions + documents `spec`/`soul`.
+
+    Refuse (400) toute proposition non conforme : nom déjà pris, identifiant de
+    compétence/outil inexistant, outil à risque élevé pour un spécialiste, ou
+    absence de coordinateur unique.
+    """
+    with connect() as db:
+        try:
+            result = system_assistant.create_from_proposition(
+                db,
+                proposition={
+                    "systeme": payload.systeme,
+                    "agents": payload.agents,
+                    "documents_proposes": payload.documents_proposes,
+                },
+                project_id=payload.project_id,
+            )
+        except system_assistant.CreationError as error:
+            raise HTTPException(400, str(error)) from error
+        operations.log(
+            db,
+            actor=actor,
+            action="assistant.create",
+            target_type="orchestrator",
+            target_id=result["systeme"]["id"],
+            detail=(
+                f"Système « {result['systeme']['name']} » créé avec "
+                f"{len(result['agents'])} agent(s) et {len(result['documents'])} document(s)."
+            ),
+        )
+    return result

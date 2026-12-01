@@ -76,6 +76,10 @@ export const API_ROUTES = {
   documents: '/api/v1/documents',
   document: (id: string) => `/api/v1/documents/${encodeURIComponent(id)}`,
 
+  // Assistant d'enregistrement : proposition (aucune écriture) puis création validée.
+  assistantProposition: '/api/v1/assistant/systemes/proposition',
+  assistantCreation: '/api/v1/assistant/systemes/creation',
+
   coreRoute: '/api/v1/core/route',
   corePlan: '/api/v1/core/plan',
 

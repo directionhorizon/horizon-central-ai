@@ -196,3 +196,192 @@ def test_un_seul_appel_au_modele(client, monkeypatch):
     assert len(seen) == 1, "la proposition doit tenir en un seul appel"
     assert result["usage"]["total_tokens"] == 300
 
+
+# --- Incrément 2 : création après validation -----------------------------
+
+def _creation_payload(name: str = "SUPPORT CLIENT", agents: list | None = None, docs: dict | None = None):
+    return {
+        "systeme": {
+            "name": name,
+            "description_fr": "Service client : reclamations, remboursements et suivi.",
+            "status": "inactive",
+            "config": {"max_steps": 3, "max_tool_calls": 1},
+        },
+        "agents": agents
+        if agents is not None
+        else [
+            {
+                "name": "Support Orchestrator",
+                "role": "orchestrator",
+                "description_fr": "Coordonne la demande client.",
+                "spec": "Tu coordonnes. Tu ne promets rien.",
+            },
+            {
+                "name": "Reclamations",
+                "role": "specialist",
+                "description_fr": "Analyse une reclamation produit.",
+                "spec": "Tu qualifies la reclamation.",
+                "competences": [],
+                "outils": ["tool-file-read"],
+            },
+        ],
+        "documents_proposes": docs
+        if docs is not None
+        else {"spec_md": "# SUPPORT CLIENT — SPEC\nmission", "soul_md": "# SOUL\nvaleurs"},
+    }
+
+
+def _create(client, **overrides):
+    return client.post("/api/v1/assistant/systemes/creation", json=_creation_payload(**overrides))
+
+
+def _counts() -> tuple[int, int, int]:
+    with connect() as db:
+        return (
+            db.execute("SELECT COUNT(*) AS n FROM orchestrators").fetchone()["n"],
+            db.execute("SELECT COUNT(*) AS n FROM agents").fetchone()["n"],
+            db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"],
+        )
+
+
+def test_creation_complete(client):
+    response = _create(client, name="SUPPORT CLIENT ALPHA")
+    assert response.status_code == 201, response.text
+    body = response.json()
+
+    system = body["systeme"]
+    assert system["name"] == "SUPPORT CLIENT ALPHA"
+    assert system["kind"] == "horizon"
+    assert system["status"] == "inactive"
+    assert system["config"]["max_steps"] == 3
+    assert system["config"]["max_tool_calls"] == 1
+
+    assert len(body["agents"]) == 2
+    assert sum(1 for agent in body["agents"] if agent["role"] == "orchestrator") == 1
+    specialist = next(agent for agent in body["agents"] if agent["role"] == "specialist")
+    assert specialist["outils"] == ["tool-file-read"]
+
+    assert len(body["documents"]) == 2
+    tags = " ".join(document["tags"] for document in body["documents"])
+    assert f"system:{system['id']}" in tags
+    assert any("SPÉCIFICATION" in document["title"] for document in body["documents"])
+    assert any("SOUL" in document["title"] for document in body["documents"])
+
+    # Vérification par l'API : agents et attributions réellement présents
+    agents = client.get(
+        "/api/v1/agents", params={"orchestrator_id": system["id"]}
+    ).json()["items"]
+    assert len(agents) == 2
+    granted = client.get(f"/api/v1/agents/{specialist['id']}/tools").json()["items"]
+    assert [tool["id"] for tool in granted] == ["tool-file-read"]
+    documents = client.get("/api/v1/documents").json()["items"]
+    assert any(document["source"] == "assistant" for document in documents)
+
+
+def test_creation_refusee_nom_deja_pris(client):
+    before = _counts()
+    response = _create(client, name="MARKETING 360")
+    assert response.status_code == 400
+    assert "existe déjà" in response.json()["detail"]
+    assert _counts() == before
+
+
+def test_creation_refusee_identifiant_inconnu(client):
+    before = _counts()
+    agents = [
+        {"name": "Support Orchestrator", "role": "orchestrator", "spec": "x"},
+        {"name": "Fantome", "role": "specialist", "competences": ["skill-fantome"]},
+    ]
+    response = _create(client, name="SYSTEME FANTOME", agents=agents)
+    assert response.status_code == 400
+    assert "skill-fantome" in response.json()["detail"]
+    assert _counts() == before
+
+
+def test_creation_refusee_sans_coordinateur(client):
+    before = _counts()
+    agents = [{"name": "Reclamations", "role": "specialist", "spec": "x"}]
+    response = _create(client, name="SYSTEME SANS COORD", agents=agents)
+    assert response.status_code == 400
+    assert "coordinateur" in response.json()["detail"]
+    assert _counts() == before
+
+
+def test_creation_refusee_outil_risque_eleve_pour_specialiste(client):
+    before = _counts()
+    agents = [
+        {"name": "Support Orchestrator", "role": "orchestrator", "spec": "x"},
+        {
+            "name": "Remboursements",
+            "role": "specialist",
+            "spec": "x",
+            "outils": ["tool-payment"],
+        },
+    ]
+    response = _create(client, name="SYSTEME RISQUE", agents=agents)
+    assert response.status_code == 400
+    assert "risque élevé" in response.json()["detail"]
+    assert _counts() == before
+
+
+def test_creation_journalisee(client):
+    created = _create(client, name="SYSTEME JOURNAL").json()
+    with connect() as db:
+        rows = db.execute(
+            "SELECT actor,action,target_id FROM operation_log WHERE action='assistant.create'"
+        ).fetchall()
+    assert rows, "création non journalisée"
+    assert rows[-1]["target_id"] == created["systeme"]["id"]
+    assert rows[-1]["actor"] == "local-admin"
+
+
+def test_systeme_cree_utilisable(client, monkeypatch):
+    """Le système produit par l'assistant travaille réellement, avec ses propres agents."""
+    created = _create(client, name="SYSTEME UTILISABLE").json()
+    system_id = created["systeme"]["id"]
+    agent_ids = [agent["id"] for agent in created["agents"]]
+
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+        prompt = messages[0]["content"]
+        if "planificateur" in prompt:
+            content = json.dumps(
+                {
+                    "steps": [
+                        {"title": f"Etape {index + 1}", "agent_id": agent_ids[index]}
+                        for index in range(len(agent_ids))
+                    ]
+                }
+            )
+        else:
+            content = "Contribution du systeme cree."
+        return {
+            "content": content,
+            "model": "modele-test",
+            "provider_id": row.get("id"),
+            "provider_name": row.get("name"),
+            "usage": {"prompt_tokens": 5, "completion_tokens": 5, "total_tokens": 10},
+        }
+
+    monkeypatch.setattr(llm, "chat", _chat)
+
+    project_id = client.get("/api/v1/projects").json()["items"][0]["id"]
+    mission = client.post(
+        "/api/v1/missions",
+        json={
+            "project_id": project_id,
+            "orchestrator_id": system_id,
+            "title": "Mission du systeme cree",
+            "description": "Verifier que le systeme produit fonctionne.",
+        },
+    ).json()
+    dispatched = client.post(
+        f"/api/v1/missions/{mission['id']}/dispatch", json={"orchestrator_id": system_id}
+    )
+    assert dispatched.status_code == 202, dispatched.text
+
+    data = client.get(f"/api/v1/missions/{mission['id']}").json()
+    assert data["status"] == "completed"
+    assert len(data["steps"]) == len(agent_ids)
+    assert {step["assigned_agent_id"] for step in data["steps"]} == set(agent_ids)
+
+
