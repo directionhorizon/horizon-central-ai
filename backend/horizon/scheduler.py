@@ -49,8 +49,21 @@ async def _execute(task: dict[str, Any]) -> None:
             params = json.loads(task["params_json"] or "{}")
         except ValueError:
             params = {}
+        if not isinstance(params, dict):
+            params = {}
+        # Contexte d'autorisation conservé avec la tâche : une exécution différée
+        # repasse par le gate central avec l'identité de l'appel d'origine.
+        context = params.pop(tool_runtime.CONTEXT_KEY, None)
+        context = context if isinstance(context, dict) else {}
         try:
-            result = await tool_runtime.run_tool(db, tool, params)
+            result = await tool_runtime.run_tool(
+                db,
+                tool,
+                params,
+                agent_id=context.get("agent_id") or None,
+                actor=context.get("actor") or "",
+                origin="planifie",
+            )
             _mark(task["id"], "done", json.dumps(result, ensure_ascii=False)[:4000])
         except tool_runtime.ToolError as error:
             _mark(task["id"], "failed", str(error)[:4000])

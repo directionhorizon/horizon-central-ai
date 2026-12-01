@@ -22,6 +22,7 @@ import sqlite3
 import uuid
 from typing import Any
 
+from . import events
 from . import llm
 from . import native_engine
 from .db import now
@@ -247,12 +248,30 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
         )
     fresh = missions_repo.get_mission(db, mission["id"]) or {}
     rows = [row for row in (fresh.get("steps") or []) if (row.get("status") or "pending") == "pending"]
+    events.emit(
+        db,
+        event_type="mission.started",
+        mission_id=mission["id"],
+        orchestrator_id=system["id"],
+        status="running",
+        proof={"steps": len(rows), "engine": "horizon-orchestrator"},
+    )
 
     outputs: list[dict[str, Any]] = []
     usage_items: list[dict[str, Any]] = [{"steps": len(rows)}]
     failures = 0
     for row in rows:
         agent = next((a for a in agents if a["id"] == row.get("assigned_agent_id")), coordinator)
+        events.emit(
+            db,
+            event_type="step.started",
+            mission_id=mission["id"],
+            orchestrator_id=system["id"],
+            step_id=row["id"],
+            agent_id=agent["id"],
+            status="running",
+            proof={"position": row.get("position"), "title": row.get("title")},
+        )
         missions_repo.update_step(db, mission["id"], row["id"], {"status": "running"})
         run = runs_repo.create_run(
             db,
@@ -276,6 +295,16 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
             runs_repo.update_run(
                 db, run["id"], {"status": "failed", "phase": "error", "error": message, "finished_at": now()}
             )
+            events.emit(
+                db,
+                event_type="step.failed",
+                mission_id=mission["id"],
+                orchestrator_id=system["id"],
+                step_id=row["id"],
+                agent_id=agent["id"],
+                status="failed",
+                error=message,
+            )
             missions_repo.update_step(db, mission["id"], row["id"], {"status": "failed", "error": message})
             outputs.append(
                 {"step": row["title"], "agent": agent["name"], "agent_id": agent["id"], "error": message}
@@ -296,6 +325,20 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
                 "finished_at": now(),
             },
         )
+        events.emit(
+            db,
+            event_type="step.completed",
+            mission_id=mission["id"],
+            orchestrator_id=system["id"],
+            step_id=row["id"],
+            agent_id=agent["id"],
+            status="completed",
+            proof={
+                "run_id": result.get("run_id") or "",
+                "output_chars": len(result.get("output") or ""),
+                "tokens": (result.get("usage") or {}).get("total_tokens"),
+            },
+        )
         missions_repo.update_step(db, mission["id"], row["id"], {"status": "completed"})
         outputs.append(
             {
@@ -308,6 +351,19 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
 
     final = await consolidate(provider, system, mission, outputs)
     usage_items.append(final.get("usage") or {})
+    events.emit(
+        db,
+        event_type="mission.completed",
+        mission_id=mission["id"],
+        orchestrator_id=system["id"],
+        status="completed" if failures == 0 else "completed_with_errors",
+        proof={
+            "steps": len(rows),
+            "failures": failures,
+            "agents": sorted({item["agent"] for item in outputs}),
+            "tokens": _merge_usage(usage_items).get("total_tokens"),
+        },
+    )
     return {
         "run_id": f"native-orch-{uuid.uuid4()}",
         "status": "completed" if failures == 0 else "completed_with_errors",

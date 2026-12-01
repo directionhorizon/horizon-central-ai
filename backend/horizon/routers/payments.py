@@ -66,7 +66,9 @@ async def create_payment(
             "idempotency_key": key,
         }
         try:
-            result = await tool_runtime.run_tool(db, tool, params)
+            result = await tool_runtime.run_tool(db, tool, params, actor=actor, origin="api")
+        except tool_runtime.ToolDenied as error:
+            raise HTTPException(403, str(error)) from error
         except tool_runtime.ToolError as error:
             raise HTTPException(400, str(error)) from error
         if result.get("status") == "requires_human_validation":

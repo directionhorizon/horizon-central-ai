@@ -79,7 +79,17 @@ async def run_tool(tool_id: str, payload: ToolRun, actor: str = Depends(require_
             if not any(item["id"] == tool_id for item in granted):
                 raise HTTPException(403, "Cet agent ne dispose pas de cette main.")
         try:
-            result = await tool_runtime.run_tool(db, tool, payload.params)
+            result = await tool_runtime.run_tool(
+                db,
+                tool,
+                payload.params,
+                agent_id=payload.agent_id,
+                actor=actor,
+                origin="api",
+                approval_id=payload.approval_id,
+            )
+        except tool_runtime.ToolDenied as error:
+            raise HTTPException(403, str(error)) from error
         except tool_runtime.ToolError as error:
             raise HTTPException(400, str(error)) from error
         operations.log(

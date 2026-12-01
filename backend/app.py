@@ -27,7 +27,9 @@ from horizon.repositories import llm as llm_repo
 from horizon.repositories import operations as operations_repo
 from horizon.routers import core as core_router
 from horizon.routers import (
-    agents, auth as auth_router, diagnostics, documents, integrations, llm_models, mcp as mcp_router,
+    approvals,
+    agents, auth as auth_router, diagnostics, documents, events as events_router,
+    integrations, llm_models, mcp as mcp_router,
     mayela, missions, oauth as oauth_router, operations, orchestrators, payment_webhooks, payments,
     projects, skills, sync, system, tools,
 )
@@ -185,6 +187,7 @@ async def harden(request: Request, call_next):
 # Modules métier (monolithe modulaire) : projets, orchestrateurs, missions,
 # fournisseurs LLM, journal, supervision et moteur de planification.
 for module in (
+    approvals,
     auth_router,
     projects,
     orchestrators,
@@ -205,6 +208,7 @@ for module in (
     system,
     diagnostics,
     core_router,
+    events_router,
 ):
     app.include_router(module.router)
 

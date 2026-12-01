@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextvars import ContextVar
+
 import os
 import re
 import subprocess
@@ -25,7 +27,9 @@ from urllib.parse import quote
 
 import httpx
 
+from . import approvals
 from . import payment_providers
+from . import tool_policy
 from .db import now
 
 DEFAULT_TIMEOUT = 20.0
@@ -40,6 +44,25 @@ _HANDLERS: dict[str, Handler] = {}
 
 class ToolError(RuntimeError):
     """Erreur d'exécution d'une main, message lisible et sans secret."""
+
+
+class ToolDenied(ToolError):
+    """Refus d'autorisation décidé par la politique contextuelle (gate central).
+
+    Sous-classe de `ToolError` : les appelants internes qui attrapent déjà
+    `ToolError` continuent de fonctionner, et le refus reste journalisé.
+    """
+
+    def __init__(self, message: str, *, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+#: Clé réservée où le contexte d'autorisation est conservé avec une tâche planifiée.
+CONTEXT_KEY = "_horizon_contexte"
+
+#: Contexte d'autorisation de l'appel en cours (identité, autorité, origine).
+_CALL_CONTEXT: ContextVar[dict[str, str]] = ContextVar("horizon_tool_context", default={})
 
 
 def handler(tool_id: str):
@@ -451,15 +474,31 @@ async def _schedule(db, params: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("Date d'exécution et outil requis.")
     if tool_id not in _HANDLERS:
         raise ToolError("La main à planifier n'est pas branchée.")
-    task_params = params.get("params") or {}
+    task_params = dict(params.get("params") or {})
+    # Contexte d'autorisation de l'appel d'origine : transmis à l'exécution réelle
+    # (immédiate) et conservé avec la tâche (différée), afin qu'aucune exécution
+    # interne ne contourne le gate central.
+    context = dict(_CALL_CONTEXT.get() or {})
     if run_at <= _stamp():
-        result = await run_tool(db, {"id": tool_id}, task_params)
+        result = await run_tool(
+            db,
+            {"id": tool_id},
+            task_params,
+            agent_id=context.get("agent_id") or None,
+            actor=context.get("actor") or "",
+            origin="planifie",
+        )
         return {"executed": True, "run_at": run_at, "result": result}
     tid = str(uuid.uuid4())
+    stored = dict(task_params)
+    stored[CONTEXT_KEY] = {
+        "actor": context.get("actor") or "",
+        "agent_id": context.get("agent_id") or "",
+    }
     db.execute(
         """INSERT INTO scheduled_tasks(id,run_at,tool_id,params_json,status,created_at)
            VALUES(?,?,?,?,'pending',?)""",
-        (tid, run_at, tool_id, json.dumps(task_params, ensure_ascii=False), _stamp()),
+        (tid, run_at, tool_id, json.dumps(stored, ensure_ascii=False), _stamp()),
     )
     db.commit()
     return {"scheduled": True, "id": tid, "run_at": run_at, "tool_id": tool_id}
@@ -929,12 +968,57 @@ async def _tiktok(db, params: dict[str, Any]) -> dict[str, Any]:
     return {"action": action, "result": response.json()}
 
 
-async def run_tool(db, tool: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-    """Exécute une main branchée. Lève `ToolError` si elle ne l'est pas."""
+async def run_tool(
+    db,
+    tool: dict[str, Any],
+    params: dict[str, Any],
+    *,
+    agent_id: str | None = None,
+    actor: str = "",
+    origin: str = "api",
+    approval_id: str | None = None,
+) -> dict[str, Any]:
+    """Point de passage unique : autorise, puis exécute une main.
+
+    Tous les chemins (API, appels internes, tâches planifiées) passent par ici :
+    la politique contextuelle est évaluée **avant** tout handler, et un refus est
+    journalisé dans `operation_log` indépendamment du router appelant. Une
+    approbation humaine (`approval_id`) n'autorise que l'action exacte approuvée,
+    une seule fois, et ne dispense jamais de cette politique.
+    """
     tool_id = str(tool.get("id") or "")
     fn = _HANDLERS.get(tool_id)
-    if fn is None:
-        raise ToolError(
-            f"Cette main n'est pas encore branchée (mode : {tool.get('channel') or 'inconnu'})."
+    decision = tool_policy.authorize(
+        db,
+        tool,
+        executable=fn is not None,
+        agent_id=agent_id,
+        actor=actor,
+        origin=origin,
+        params=params,
+        approval_id=approval_id,
+    )
+    if not decision.allowed:
+        tool_policy.log_denial(
+            db, tool, decision, agent_id=agent_id, actor=actor, origin=origin
         )
-    return await fn(db, params or {})
+        raise ToolDenied(decision.reason, code=decision.code)
+    if approval_id and decision.basis.startswith("approbation:"):
+        # Usage unique : l'approbation est consommée avant exécution.
+        try:
+            approvals.consume(
+                db, approval_id, tool_id=tool_id, params=params or {}, agent_id=agent_id
+            )
+        except approvals.ApprovalError as error:
+            denial = tool_policy.Decision(False, "approbation_invalide", str(error))
+            tool_policy.log_denial(
+                db, tool, denial, agent_id=agent_id, actor=actor, origin=origin
+            )
+            raise ToolDenied(str(error), code="approbation_invalide") from error
+    token = _CALL_CONTEXT.set(
+        {"actor": str(actor or ""), "agent_id": str(agent_id or ""), "origin": str(origin or "")}
+    )
+    try:
+        return await fn(db, params or {})
+    finally:
+        _CALL_CONTEXT.reset(token)

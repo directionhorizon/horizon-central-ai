@@ -97,6 +97,8 @@ class ToolRun(BaseModel):
 
     params: dict = Field(default_factory=dict)
     agent_id: str | None = None
+    #: Approbation humaine déléguée (usage unique), liée à l'action exacte.
+    approval_id: str | None = None
 
 
 class PaymentCreate(BaseModel):
