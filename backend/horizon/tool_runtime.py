@@ -1038,3 +1038,246 @@ async def run_tool(
         except Exception:  # pragma: no cover - la journalisation ne bloque pas l'exécution
             pass
     return outcome
+
+
+# --------------------------------------------------------------------------- #
+# Mains Google (Drive, Sheets, Calendar) — jeton OAuth de la connexion existante
+# --------------------------------------------------------------------------- #
+
+GOOGLE_DRIVE = "https://www.googleapis.com/drive/v3"
+GOOGLE_UPLOAD = "https://www.googleapis.com/upload/drive/v3"
+GOOGLE_SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
+GOOGLE_CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+
+
+def _google_token(db: Any, params: dict[str, Any]) -> str:
+    """Jeton OAuth Google de la connexion désignée (`account`, id ou nom).
+
+    Aucun secret n'est saisi : le jeton vient de la connexion OAuth déjà
+    autorisée (Gmail). Élargir les scopes suffit à ouvrir Drive/Sheets/Calendar.
+    """
+    account = str(params.get("account") or "").strip()
+    if not account:
+        raise ToolError(
+            "Connexion Google requise : indiquez le compte connecté "
+            "(Intégrations → Google → Connecter)."
+        )
+    row = db.execute(
+        "SELECT id, method FROM integrations WHERE archived=0 AND (id=? OR name=?) LIMIT 1",
+        (account, account),
+    ).fetchone()
+    if row is None:
+        raise ToolError(f"Connexion « {account} » introuvable dans le registre.")
+    if (row["method"] or "") != "oauth2":
+        raise ToolError(f"La connexion « {account} » n'est pas une connexion OAuth.")
+    from . import oauth_connectors
+
+    secret = oauth_connectors.load_secret(row["id"]) or {}
+    if str(secret.get("provider") or "") != "google":
+        raise ToolError("Cette connexion OAuth n'est pas une connexion Google.")
+    token = str(secret.get("access_token") or "").strip()
+    if not token:
+        raise ToolError(f"Connexion « {account} » non autorisée : reconnectez via OAuth.")
+    return token
+
+
+async def _google_request(
+    token: str,
+    method: str,
+    url: str,
+    *,
+    params: dict[str, Any] | None = None,
+    payload: dict[str, Any] | None = None,
+    content: bytes | None = None,
+    content_type: str = "application/json",
+) -> Any:
+    """Appel Google authentifié. Un refus Google est rapporté tel quel, sans secret."""
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    body: bytes | None = None
+    if content is not None:
+        headers["Content-Type"] = content_type
+        body = content
+    elif payload is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    try:
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+            response = await client.request(
+                method, url, params=params or None, headers=headers, content=body
+            )
+    except httpx.HTTPError as error:
+        raise ToolError(f"Google injoignable ({type(error).__name__}).") from error
+    if response.status_code == 403:
+        raise ToolError(
+            "Google a refusé (403) : le scope correspondant n'est probablement pas "
+            "autorisé. Élargissez HORIZON_GOOGLE_SCOPES puis reconnectez la connexion."
+        )
+    if response.status_code >= 400:
+        raise ToolError(f"Google a refusé la requête (HTTP {response.status_code}).")
+    if response.content and "application/json" in response.headers.get("content-type", ""):
+        return response.json()
+    return {"text": response.text[:20000]}
+
+
+@handler("tool-drive-list")
+async def _drive_list(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lister des fichiers Drive (par défaut : les 20 plus récents)."""
+    token = _google_token(db, params)
+    limit = max(1, min(int(params.get("limit") or 20), 100))
+    query = str(params.get("query") or "").strip()
+    data = await _google_request(
+        token,
+        "GET",
+        f"{GOOGLE_DRIVE}/files",
+        params={
+            "pageSize": limit,
+            "orderBy": "modifiedTime desc",
+            "fields": "files(id,name,mimeType,modifiedTime,webViewLink)",
+            **({"q": query} if query else {}),
+        },
+    )
+    return {"files": data.get("files") or [], "count": len(data.get("files") or [])}
+
+
+@handler("tool-drive-read")
+async def _drive_read(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lire le contenu d'un fichier Drive (texte, JSON, CSV…)."""
+    token = _google_token(db, params)
+    file_id = str(params.get("file_id") or "").strip()
+    if not file_id:
+        raise ToolError("Identifiant de fichier Drive requis (file_id).")
+    data = await _google_request(
+        token, "GET", f"{GOOGLE_DRIVE}/files/{file_id}", params={"alt": "media"}
+    )
+    return {"file_id": file_id, "content": str(data.get("text") or "")[:20000]}
+
+
+@handler("tool-drive-upload")
+async def _drive_upload(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Déposer un fichier texte dans Drive (multipart, une seule requête)."""
+    token = _google_token(db, params)
+    name = str(params.get("name") or "").strip()
+    if not name:
+        raise ToolError("Nom de fichier requis (name).")
+    content = str(params.get("content") or "")
+    mime = str(params.get("mime_type") or "text/plain").strip() or "text/plain"
+    boundary = "horizon-drive-boundary"
+    metadata = json.dumps({"name": name, "mimeType": mime}, ensure_ascii=False)
+    body = (
+        f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n"
+        f"--{boundary}\r\nContent-Type: {mime}\r\n\r\n{content}\r\n--{boundary}--"
+    ).encode("utf-8")
+    data = await _google_request(
+        token,
+        "POST",
+        f"{GOOGLE_UPLOAD}/files",
+        params={"uploadType": "multipart", "fields": "id,name,webViewLink"},
+        content=body,
+        content_type=f"multipart/related; boundary={boundary}",
+    )
+    return {"uploaded": True, "file": data}
+
+
+@handler("tool-sheets-read")
+async def _sheets_read(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lire une plage d'un tableur Google Sheets."""
+    token = _google_token(db, params)
+    sheet_id = str(params.get("spreadsheet_id") or "").strip()
+    if not sheet_id:
+        raise ToolError("Identifiant de tableur requis (spreadsheet_id).")
+    rng = str(params.get("range") or "A1:D20").strip() or "A1:D20"
+    data = await _google_request(
+        token, "GET", f"{GOOGLE_SHEETS}/{sheet_id}/values/{rng}"
+    )
+    rows = data.get("values") or []
+    return {"range": data.get("range") or rng, "rows": rows, "count": len(rows)}
+
+
+@handler("tool-sheets-append")
+async def _sheets_append(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Ajouter une ou plusieurs lignes à un tableur Google Sheets."""
+    token = _google_token(db, params)
+    sheet_id = str(params.get("spreadsheet_id") or "").strip()
+    if not sheet_id:
+        raise ToolError("Identifiant de tableur requis (spreadsheet_id).")
+    rng = str(params.get("range") or "A1").strip() or "A1"
+    raw = params.get("rows")
+    if isinstance(raw, list) and raw and isinstance(raw[0], list):
+        rows = raw
+    elif isinstance(raw, list):
+        rows = [raw]
+    else:
+        rows = [[str(raw or "")]]
+    data = await _google_request(
+        token,
+        "POST",
+        f"{GOOGLE_SHEETS}/{sheet_id}/values/{rng}:append",
+        params={"valueInputOption": "USER_ENTERED", "insertDataOption": "INSERT_ROWS"},
+        payload={"values": rows},
+    )
+    return {
+        "appended": True,
+        "updated_rows": (data.get("updates") or {}).get("updatedRows"),
+        "updated_range": (data.get("updates") or {}).get("updatedRange"),
+    }
+
+
+@handler("tool-calendar-list")
+async def _calendar_list(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lister les prochains événements du calendrier principal."""
+    token = _google_token(db, params)
+    limit = max(1, min(int(params.get("limit") or 10), 50))
+    time_min = str(params.get("from") or "").strip()
+    data = await _google_request(
+        token,
+        "GET",
+        GOOGLE_CALENDAR,
+        params={
+            "maxResults": limit,
+            "singleEvents": "true",
+            "orderBy": "startTime",
+            **({"timeMin": time_min} if time_min else {}),
+        },
+    )
+    items = data.get("items") or []
+    return {
+        "events": [
+            {
+                "id": item.get("id"),
+                "summary": item.get("summary"),
+                "start": (item.get("start") or {}).get("dateTime")
+                or (item.get("start") or {}).get("date"),
+                "end": (item.get("end") or {}).get("dateTime")
+                or (item.get("end") or {}).get("date"),
+                "link": item.get("htmlLink"),
+            }
+            for item in items
+        ],
+        "count": len(items),
+    }
+
+
+@handler("tool-calendar-create")
+async def _calendar_create(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Créer un événement dans le calendrier principal."""
+    token = _google_token(db, params)
+    summary = str(params.get("title") or params.get("summary") or "").strip()
+    if not summary:
+        raise ToolError("Titre de l'événement requis (title).")
+    start = str(params.get("start") or "").strip()
+    end = str(params.get("end") or "").strip()
+    if not start or not end:
+        raise ToolError(
+            "Dates requises (start et end, au format ISO 8601, ex. 2026-01-20T09:00:00Z)."
+        )
+    payload: dict[str, Any] = {
+        "summary": summary,
+        "start": {"dateTime": start},
+        "end": {"dateTime": end},
+    }
+    description = str(params.get("description") or "").strip()
+    if description:
+        payload["description"] = description
+    data = await _google_request(token, "POST", GOOGLE_CALENDAR, payload=payload)
+    return {"created": True, "event": data}
+

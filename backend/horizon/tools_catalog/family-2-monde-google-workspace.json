@@ -1,0 +1,9 @@
+[
+  {"id": "tool-drive-list", "family": "monde", "name": "Lister des fichiers Drive", "description": "Lister les fichiers Google Drive (les plus récents par défaut, ou selon une requête).", "risk": "low", "channel": "connector", "status": "planned"},
+  {"id": "tool-drive-read", "family": "monde", "name": "Lire un fichier Drive", "description": "Lire le contenu texte d'un fichier Google Drive existant.", "risk": "low", "channel": "connector", "status": "planned"},
+  {"id": "tool-drive-upload", "family": "monde", "name": "Déposer un fichier dans Drive", "description": "Créer un fichier texte dans Google Drive (scope drive.file : uniquement les fichiers créés par HORIZON).", "risk": "medium", "channel": "connector", "status": "planned"},
+  {"id": "tool-sheets-read", "family": "monde", "name": "Lire une plage Sheets", "description": "Lire une plage d'un tableur Google Sheets.", "risk": "low", "channel": "connector", "status": "planned"},
+  {"id": "tool-sheets-append", "family": "monde", "name": "Ajouter des lignes dans Sheets", "description": "Ajouter une ou plusieurs lignes à un tableur Google Sheets.", "risk": "medium", "channel": "connector", "status": "planned"},
+  {"id": "tool-calendar-list", "family": "monde", "name": "Lister les prochains événements", "description": "Lister les prochains événements du calendrier Google principal.", "risk": "low", "channel": "connector", "status": "planned"},
+  {"id": "tool-calendar-create", "family": "monde", "name": "Créer un événement de calendrier", "description": "Créer un événement dans le calendrier Google principal.", "risk": "medium", "channel": "connector", "status": "planned"}
+]
