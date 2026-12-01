@@ -25,6 +25,21 @@ TIMEOUT_S = 20.0
 GRAPH = "https://graph.facebook.com/v21.0"
 TIKTOK_TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
 
+def provider_scope(cfg: dict[str, Any]) -> str:
+    """Scopes d'un fournisseur, **élargissables par variable d'environnement**.
+
+    Permet d'ajouter des capacités à un fournisseur déjà branché (exemple Google :
+    Gmail + Drive + Sheets + Calendar + YouTube) **sans** créer un nouveau client
+    OAuth ni une nouvelle URL de redirection : une seule autorisation, une seule
+    connexion, plusieurs capacités.
+
+    La valeur du code reste le défaut : aucun élargissement silencieux.
+    """
+    env_name = str(cfg.get("scope_env") or "").strip()
+    override = _env(env_name) if env_name else ""
+    return override or str(cfg.get("scope") or "")
+
+
 PROVIDERS: dict[str, dict[str, Any]] = {
     "meta": {
         "label": "Facebook / Instagram (Meta)",
@@ -36,6 +51,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             "pages_show_list,pages_manage_posts,pages_read_engagement,"
             "instagram_basic,instagram_content_publish"
         ),
+        "scope_env": "HORIZON_META_SCOPES",
     },
     "tiktok": {
         "label": "TikTok",
@@ -44,14 +60,20 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "client_secret_env": "HORIZON_TIKTOK_CLIENT_SECRET",
         "redirect_env": "HORIZON_TIKTOK_REDIRECT_URI",
         "scope": "user.info.basic,video.publish",
+        "scope_env": "HORIZON_TIKTOK_SCOPES",
     },
     "google": {
-        "label": "Gmail (Google)",
+        "label": "Google (Gmail, Drive, Sheets, Calendar, YouTube)",
         "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
         "client_id_env": "HORIZON_GOOGLE_CLIENT_ID",
         "client_secret_env": "HORIZON_GOOGLE_CLIENT_SECRET",
         "redirect_env": "HORIZON_GOOGLE_REDIRECT_URI",
+        # Défaut : envoi d'e-mail uniquement. Pour ouvrir les autres capacités,
+        # définir HORIZON_GOOGLE_SCOPES (scopes séparés par des espaces) — voir
+        # docs/CONNECTEURS_A_BRANCHER.md. Aucun nouveau client, aucune nouvelle
+        # URL de redirection.
         "scope": "https://www.googleapis.com/auth/gmail.send",
+        "scope_env": "HORIZON_GOOGLE_SCOPES",
         "extra": {"access_type": "offline", "prompt": "consent"},
     },
 }
@@ -115,7 +137,7 @@ def provider_status() -> dict[str, Any]:
             "label": cfg["label"],
             "configured": bool(_env(cfg["client_id_env"]) and _env(cfg["client_secret_env"])),
             "redirect_uri": _env(cfg["redirect_env"]),
-            "scope": cfg["scope"],
+            "scope": provider_scope(cfg),
         }
     return result
 
@@ -132,7 +154,7 @@ def build_authorize_url(provider: str, state: str) -> str:
         "client_id": client_id,
         "redirect_uri": redirect,
         "state": state,
-        "scope": cfg["scope"],
+        "scope": provider_scope(cfg),
         "response_type": "code",
     }
     params.update(cfg.get("extra") or {})
