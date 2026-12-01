@@ -76,11 +76,11 @@ Note : `drive.file` = accès **uniquement** aux fichiers créés/ouverts par HOR
 | # | Connecteur | Identifiant à créer (toi) | Où | Code à livrer (moi) |
 |---|---|---|---|---|
 | 1 | **Google (client existant)** | *rien* — scopes seulement | §3 ci-dessus | *fait* (scopes élargissables) |
-| 2 | Google Drive | idem client Google | §3 | gestionnaires `drive` (liste, dépôt, lecture) |
-| 3 | Google Sheets | idem | §3 | gestionnaires `sheets` (lecture plage, ajout ligne) |
-| 4 | Google Calendar | idem | §3 | gestionnaires `calendar` (liste, création) |
-| 5 | Google Business Profile | idem | §3 | gestionnaires `business` (fiches, avis) |
-| 6 | YouTube | idem | §3 | gestionnaires `youtube` (mes vidéos, stats) |
+| 2 | Google Drive | idem client Google | §3 | ✅ **livré** (liste, lecture, dépôt) |
+| 3 | Google Sheets | idem | §3 | ✅ **livré** (lecture de plage, ajout de lignes) |
+| 4 | Google Calendar | idem | §3 | ✅ **livré** (liste, création d'événement) |
+| 5 | Google Business Profile | idem | §3 | à livrer (fiches, avis) |
+| 6 | YouTube | idem | §3 | à livrer (mes vidéos, stats) |
 | 7 | **MAYELA CRM** | *existe au registre* : `bearer` à renseigner | fiche connecteur dans l'app | *fait* (lecture seule déjà codée) |
 
 ### Vague 2 — le dispositif complet
@@ -117,9 +117,9 @@ moins coûteuse : **1 enregistrement** au lieu de N gestionnaires.
 
 ## 6. Ordre de travail que je propose
 
-1. **Google** : tu poses les scopes (§3, ~5 min) → les 6 capacités deviennent
-   branchables immédiatement ; je livre les gestionnaires Drive/Sheets/Calendar
-   pour qu'elles soient réellement utilisables.
+1. **Google** : tu poses les scopes (§3, ~5 min) → les **7 mains Drive/Sheets/Calendar
+   sont déjà livrées** (voir §4) ; il ne reste qu'à autoriser, puis elles servent
+   immédiatement.
 2. **MAYELA CRM** : tu renseignes le `bearer` → c'est ton CRM, le gain est immédiat.
 3. **Meta + TikTok** : tu configures les apps (les fournisseurs sont déjà déclarés)
    → publication et mesure.
