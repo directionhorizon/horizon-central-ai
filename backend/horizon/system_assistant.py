@@ -1,0 +1,410 @@
+"""Assistant d'enregistrement d'un système d'orchestration (proposition seule).
+
+À partir d'un domaine décrit (et, si disponibles, du `spec` et du `soul` du système),
+l'assistant **propose** : une fiche système + des fiches agents au même format que
+MARKETING 360, les compétences/outils réellement existants à y rattacher, les
+lacunes constatées, et un projet de `spec.md` / `soul.md`.
+
+Règles :
+- **aucune écriture en base** : ce module ne crée rien (la création se fait après
+  validation humaine, dans un incrément distinct) ;
+- **aucune invention** : tout identifiant de compétence ou d'outil doit exister
+  dans les catalogues réels, sinon il est retiré et signalé comme lacune ;
+- **bilingue** : description courte en français (lue par le planificateur) +
+  description anglaise + mandat (`spec`) en français puis en anglais ;
+- un seul appel au modèle, consommation remontée.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Any
+
+from . import llm
+
+MAX_AGENTS = 6
+MAX_STEPS_DEFAULT = 4
+MAX_TOOL_CALLS_DEFAULT = 2
+MAX_TOKENS_DEFAULT = 60000
+
+
+class AssistantError(RuntimeError):
+    """Erreur de l'assistant, message lisible et sans secret."""
+
+
+def _extract_json(text: str) -> dict[str, Any]:
+    cleaned = (text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = "\n".join(
+            line for line in cleaned.splitlines() if not line.strip().startswith("```")
+        ).strip()
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start == -1 or end <= start:
+        raise AssistantError("Le modèle n'a pas renvoyé de proposition JSON exploitable.")
+    try:
+        payload = json.loads(cleaned[start : end + 1])
+    except ValueError as error:
+        raise AssistantError("Proposition JSON invalide renvoyée par le modèle.") from error
+    if not isinstance(payload, dict):
+        raise AssistantError("La proposition n'est pas un objet JSON.")
+    return payload
+
+
+def _catalog(db: sqlite3.Connection) -> tuple[dict[str, dict], dict[str, dict]]:
+    skills = {
+        row["id"]: dict(row)
+        for row in db.execute(
+            "SELECT id,name,category,description FROM skills ORDER BY name"
+        ).fetchall()
+    }
+    tools = {
+        row["id"]: dict(row)
+        for row in db.execute(
+            "SELECT id,name,risk,channel,status,description FROM tools ORDER BY name"
+        ).fetchall()
+    }
+    return skills, tools
+
+
+def _systems(db: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [
+        dict(row)
+        for row in db.execute(
+            "SELECT id,name,description FROM orchestrators ORDER BY created_at"
+        ).fetchall()
+    ]
+
+
+def _catalog_text(skills: dict[str, dict], tools: dict[str, dict]) -> str:
+    skill_lines = [
+        f"- {item['id']} | {item.get('category') or '-'} | {str(item.get('name') or '')[:60]}"
+        for item in list(skills.values())[:200]
+    ]
+    tool_lines = [
+        f"- {item['id']} | risque {item.get('risk') or '?'} | {str(item.get('name') or '')[:50]}"
+        for item in tools.values()
+    ]
+    return (
+        "COMPÉTENCES EXISTANTES (identifiant | catégorie | intitulé) :\n"
+        + "\n".join(skill_lines)
+        + "\n\nOUTILS EXISTANTS (identifiant | risque | intitulé) :\n"
+        + "\n".join(tool_lines)
+    )
+
+
+PROMPT = """Tu prépares l'enregistrement d'un nouveau système d'orchestration dans HORIZON CENTRAL AI.
+
+DOMAINE DEMANDÉ PAR LE DIRIGEANT :
+{domain}
+
+{spec_block}{soul_block}{catalog}
+
+Réponds UNIQUEMENT par un objet JSON, sans texte autour, au format EXACT :
+{{
+  "systeme": {{
+    "name": "NOM EN CAPITALES",
+    "description_fr": "une phrase décrivant le métier et ses sous-domaines",
+    "max_steps": {max_steps},
+    "max_tool_calls": {max_tool_calls}
+  }},
+  "agents": [
+    {{
+      "name": "Rôle métier (Title Case)",
+      "role": "orchestrator",
+      "description_fr": "une phrase courte (max 120 caractères) du rôle",
+      "description_en": "the same role, one short English sentence",
+      "spec_fr": "mandat : ce que l'agent possède, ses livrables, ce qu'il ne fait JAMAIS",
+      "spec_en": "the same mandate in English",
+      "competences": ["identifiants réels"],
+      "outils": ["identifiants réels"]
+    }}
+  ],
+  "lacunes": ["ce qui manque dans les catalogues pour ce métier"]
+}}
+
+Règles absolues :
+- exactement un agent avec "role": "orchestrator" (le coordinateur), puis 2 à {max_agents_total} spécialistes ;
+- "competences" et "outils" ne contiennent QUE des identifiants présents dans les catalogues ci-dessus ; s'il n'existe rien d'adapté, laisse vide et décris le manque dans "lacunes" ;
+- n'attribue JAMAIS un outil de risque "high" à un spécialiste ;
+- chaque agent doit avoir un périmètre distinct et non chevauchant ;
+- aucun agent ne doit pouvoir parler au client, payer, ou s'auto-approuver : écris-le dans son mandat ;
+- ne prétends pas qu'une action a été réalisée : tu prépares une fiche, rien de plus.
+"""
+
+
+def build_prompt(
+    domain: str, spec_md: str = "", soul_md: str = "", catalog: str = ""
+) -> str:
+    spec_block = ""
+    if spec_md.strip():
+        spec_block = (
+            "\nSPÉCIFICATION DU SYSTÈME (document existant, à respecter) :\n"
+            + spec_md.strip()[:6000]
+            + "\n"
+        )
+    soul_block = ""
+    if soul_md.strip():
+        soul_block = (
+            "\nSOUL DU SYSTÈME (valeurs et interdits, à respecter) :\n"
+            + soul_md.strip()[:4000]
+            + "\n"
+        )
+    return PROMPT.format(
+        domain=domain.strip()[:3000],
+        spec_block=spec_block,
+        soul_block=soul_block,
+        catalog=catalog,
+        max_steps=MAX_STEPS_DEFAULT,
+        max_tool_calls=MAX_TOOL_CALLS_DEFAULT,
+        max_agents_total=MAX_AGENTS - 1,
+    )
+
+
+def _words(text: str) -> list[str]:
+    cleaned = "".join(char if char.isalnum() else " " for char in str(text or "").lower())
+    return [word for word in cleaned.split() if len(word) > 4]
+
+
+def _duplicates(db: sqlite3.Connection, domain: str, name: str) -> list[dict[str, Any]]:
+    """Signale les systèmes existants qui couvrent déjà (en partie) ce domaine."""
+    wanted = set(_words(f"{domain} {name}"))
+    found: list[dict[str, Any]] = []
+    for system in _systems(db):
+        haystack = f"{system.get('name') or ''} {system.get('description') or ''}".lower()
+        hits = sorted(word for word in wanted if word in haystack)
+        if len(hits) >= 2:
+            found.append(
+                {"system_id": system["id"], "name": system["name"], "mots_communs": hits}
+            )
+    return found
+
+
+def _int(value: Any, default: int, low: int, high: int) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(number, high))
+
+
+def _normalize(
+    payload: dict[str, Any], skills: dict[str, dict], tools: dict[str, dict]
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
+    """Ramène la proposition au format exact d'un système réel, sans rien inventer."""
+    lacunes: list[str] = []
+    raw_system = payload.get("systeme") if isinstance(payload.get("systeme"), dict) else {}
+    name = str(raw_system.get("name") or "").strip().upper()[:60]
+    system = {
+        "name": name or "NOUVEAU SYSTEME",
+        "kind": "horizon",
+        "version": "1.0.0",
+        "status": "inactive",
+        "description_fr": str(raw_system.get("description_fr") or "").strip()[:400],
+        "config": {
+            "orchestration": "multi-agent",
+            "max_steps": _int(raw_system.get("max_steps"), MAX_STEPS_DEFAULT, 2, 12),
+            "max_tool_calls": _int(
+                raw_system.get("max_tool_calls"), MAX_TOOL_CALLS_DEFAULT, 0, 5
+            ),
+            "max_tokens": MAX_TOKENS_DEFAULT,
+        },
+    }
+
+    raw_agents = payload.get("agents") if isinstance(payload.get("agents"), list) else []
+    agents: list[dict[str, Any]] = []
+    for raw in raw_agents[:MAX_AGENTS]:
+        if not isinstance(raw, dict):
+            continue
+        agent_name = str(raw.get("name") or "").strip()[:80]
+        if not agent_name:
+            continue
+        role = str(raw.get("role") or "specialist").strip().lower()
+        if role not in ("orchestrator", "specialist"):
+            role = "specialist"
+        spec_fr = str(raw.get("spec_fr") or "").strip()[:3000]
+        spec_en = str(raw.get("spec_en") or "").strip()[:3000]
+        spec = spec_fr
+        if spec_en:
+            spec = f"{spec_fr}\n\n---\n\n{spec_en}" if spec_fr else spec_en
+
+        granted_skills: list[str] = []
+        for raw_skill in raw.get("competences") or []:
+            key = str(raw_skill).strip()
+            if key in skills:
+                granted_skills.append(key)
+            else:
+                lacunes.append(f"compétence inexistante « {key} » (agent {agent_name})")
+
+        granted_tools: list[str] = []
+        for raw_tool in raw.get("outils") or []:
+            key = str(raw_tool).strip()
+            tool = tools.get(key)
+            if tool is None:
+                lacunes.append(f"outil inexistant « {key} » (agent {agent_name})")
+                continue
+            if str(tool.get("risk") or "").lower() == "high" and role == "specialist":
+                lacunes.append(f"outil à risque élevé non attribué à un spécialiste : {key}")
+                continue
+            granted_tools.append(key)
+
+        agents.append(
+            {
+                "name": agent_name,
+                "role": role,
+                "description_fr": str(raw.get("description_fr") or "").strip()[:180],
+                "description_en": str(raw.get("description_en") or "").strip()[:180],
+                "spec": spec,
+                "competences": granted_skills,
+                "outils": granted_tools,
+            }
+        )
+
+    orchestrators = [agent for agent in agents if agent["role"] == "orchestrator"]
+    if not orchestrators:
+        agents.insert(
+            0,
+            {
+                "name": f"{system['name'].title()} Orchestrator",
+                "role": "orchestrator",
+                "description_fr": "Coordonne la mission du domaine et consolide le résultat final.",
+                "description_en": "Coordinates the domain mission and consolidates the final result.",
+                "spec": (
+                    "Coordonne la mission : interprète la demande, choisit les spécialistes, "
+                    "séquence les étapes, consolide et livre le résultat en distinguant fait, "
+                    "estimation et hypothèse. Ne promets rien et n'exécute aucune action sensible."
+                    "\n\n---\n\n"
+                    "Coordinates the mission: interpret the request, select specialists, sequence "
+                    "the steps, consolidate and deliver, distinguishing fact, estimate and "
+                    "assumption. Never promise anything and never perform a sensitive action."
+                ),
+                "competences": [],
+                "outils": [],
+            },
+        )
+        lacunes.append("aucun coordinateur proposé : un coordinateur par défaut a été ajouté.")
+    elif len(orchestrators) > 1:
+        kept = False
+        for agent in agents:
+            if agent["role"] == "orchestrator":
+                if kept:
+                    agent["role"] = "specialist"
+                kept = True
+        lacunes.append("plusieurs coordinateurs proposés : seul le premier a été conservé.")
+
+    for declared in payload.get("lacunes") or []:
+        text = str(declared).strip()
+        if text:
+            lacunes.append(text[:300])
+
+    return system, agents, lacunes
+
+
+def _spec_skeleton(system: dict[str, Any], agents: list[dict[str, Any]]) -> str:
+    """Projet de `spec.md` conforme à la forme des systèmes existants."""
+    lines = [
+        f"# {system['name']} — SPÉCIFICATION v{system['version']}",
+        "",
+        "## 1. Mission",
+        system["description_fr"] or "(à compléter : mission du système)",
+        "",
+        "## 2. Périmètre",
+        "- Inclus : (à compléter)",
+        "- Exclus : (à compléter — ce que ce système ne fait jamais)",
+        "",
+        "## 3. Agents et périmètres",
+        "| Agent | Rôle | Périmètre | Interdits |",
+        "|---|---|---|---|",
+    ]
+    for agent in agents:
+        lines.append(
+            f"| {agent['name']} | {agent['role']} | {agent['description_fr']} | (à compléter) |"
+        )
+    lines += [
+        "",
+        "## 4. Entrées / sorties attendues",
+        "- Entrées : (à compléter)",
+        "- Livrables : (à compléter)",
+        "",
+        "## 5. Actions sensibles et approbations",
+        "- Toute dépense, prise de parole publique ou action irréversible exige une approbation humaine.",
+        "",
+        "## 6. Critères d'acceptation",
+        "- (à compléter : comment on saura qu'une mission est réussie)",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _soul_skeleton(system: dict[str, Any]) -> str:
+    """Projet de `soul.md` (valeurs et interdits non négociables)."""
+    return "\n".join(
+        [
+            f"# SOUL — {system['name']}",
+            "",
+            "## Valeurs",
+            "- Dire ce qui est vérifié, ce qui est estimé, ce qui est inconnu.",
+            "- Ne jamais inventer une source, un chiffre ou une action réalisée.",
+            "- Préférer un refus explicite à une réponse flatteuse.",
+            "",
+            "## Interdits non négociables",
+            "- Aucune dépense sans approbation humaine.",
+            "- Aucune parole publique au nom de l'entreprise sans validation.",
+            "- Aucun accès à des données personnelles hors du périmètre déclaré.",
+            "- Aucune auto-approbation.",
+            "",
+        ]
+    )
+
+
+async def propose(
+    db: sqlite3.Connection,
+    *,
+    domain: str,
+    provider: dict[str, Any],
+    spec_md: str = "",
+    soul_md: str = "",
+) -> dict[str, Any]:
+    """Propose un système complet (fiche + agents + attachements). N'écrit RIEN."""
+    text = str(domain or "").strip()
+    if len(text) < 10:
+        raise AssistantError("Décrivez le domaine du système (au moins une phrase).")
+    skills, tools = _catalog(db)
+    prompt = build_prompt(text, spec_md, soul_md, _catalog_text(skills, tools))
+    try:
+        result = await llm.chat(
+            provider,
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        "Tu prépares des fiches de système d'orchestration pour HORIZON "
+                        "CENTRAL AI. Tu réponds uniquement en JSON, sans texte autour."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,
+        )
+    except llm.LLMError as error:
+        raise AssistantError(str(error)) from error
+
+    payload = _extract_json(result.get("content") or "")
+    system, agents, lacunes = _normalize(payload, skills, tools)
+    return {
+        "systeme": system,
+        "agents": agents,
+        "lacunes": lacunes,
+        "doublons_possible": _duplicates(db, text, system["name"]),
+        "documents_proposes": {
+            "spec_md": _spec_skeleton(system, agents),
+            "soul_md": _soul_skeleton(system),
+        },
+        "fournis": {
+            "spec_md": bool(str(spec_md or "").strip()),
+            "soul_md": bool(str(soul_md or "").strip()),
+        },
+        "usage": result.get("usage") or {},
+        "model": result.get("model"),
+        "provider": result.get("provider_name"),
+        "ecriture": "aucune — la création est soumise à validation humaine",
+    }
