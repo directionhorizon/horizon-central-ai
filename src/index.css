@@ -1,6 +1,7 @@
 /* Aucune police distante : HORIZON doit fonctionner sans Internet.
    Les familles systeme couvrent Windows / macOS / Linux. */
 @import "tailwindcss";
+@import "./fonts.css";
 @plugin "tailwindcss-animate";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -1253,3 +1254,249 @@ body.ws-resizing { cursor: col-resize; user-select: none; }
   .wf-node { min-width: 132px; }
   .hz-offline__card { padding: 20px 16px; }
 }
+
+
+/* ==========================================================================
+   HORIZON CENTRAL AI — IDENTITE INDUSTRIELLE (socle)
+   Usine intelligente / robotique : acier, signalisation, telemetrie.
+   Tout est local (aucune ressource distante). Les 6 accents et les 5 themes
+   existants restent intacts : ce bloc ajoute une couche visuelle, ne remplace rien.
+   ========================================================================== */
+
+:root {
+  /* --- Acier brosse --- */
+  --steel-950: #080a0f;
+  --steel-900: #0b0e14;
+  --steel-850: #0e121a;
+  --steel-800: #11151f;
+  --steel-750: #141924;
+  --steel-700: #16202b;
+  --steel-line: #1e2633;
+  --steel-line-2: #27313f;
+  --steel-text: #e6edf5;
+  --steel-muted: #8a97a8;
+
+  /* --- Signalisation (independante de l'accent choisi) --- */
+  --sig-core: #00d1ff;    /* flux de donnees, HORIZON CORE */
+  --sig-core-soft: rgba(0, 209, 255, 0.14);
+  --sig-crit: #f59e0b;    /* bras, alertes, actions critiques */
+  --sig-crit-soft: rgba(245, 158, 11, 0.14);
+  --sig-ok: #10b981;      /* systemes operationnels, taches validees */
+  --sig-ok-soft: rgba(16, 185, 129, 0.14);
+  --sig-danger: #f43f5e;
+  --sig-danger-soft: rgba(244, 63, 94, 0.14);
+  --sig-wait: #8b5cf6;
+  --sig-idle: #64748b;
+
+  /* --- Typographie de l'usine --- */
+  --font-display: "Rajdhani", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-tech: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* --- Mecanique --- */
+  --bevel: 10px;               /* taille de la coupe d'angle */
+  --rivet: rgba(148, 163, 184, 0.35);
+  --scan: rgba(0, 209, 255, 0.05);
+}
+
+/* --- Typographie appliquee a l'echelle de l'application --------------- */
+h1, h2, h3, h4, .hz-title, .hz-eyebrow, .hz-kpi__value {
+  font-family: var(--font-display);
+  letter-spacing: 0.01em;
+}
+.hz-eyebrow, .hz-title { font-weight: 600; }
+.hz-eyebrow { letter-spacing: 0.16em; }
+code, kbd, samp, pre, .hz-code, .hz-mono, .hz-metric, .hz-telemetry {
+  font-family: var(--font-tech);
+  font-variant-numeric: tabular-nums;
+}
+.hz-telemetry { font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* --- Textures techniques (SVG inline : aucun appel reseau) ------------ */
+.hz-blueprint {
+  background-image:
+    linear-gradient(to right, rgba(0, 209, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 209, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to right, rgba(0, 209, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 209, 255, 0.09) 1px, transparent 1px);
+  background-size: 16px 16px, 16px 16px, 96px 96px, 96px 96px;
+}
+.hz-mesh {
+  background-image:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 7px);
+}
+.hz-circuit {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%2300d1ff' stroke-opacity='0.10' stroke-width='1'%3E%3Cpath d='M8 8h48v32h32V8h64M8 72h24v40H8M160 72h-40v24h40M64 152v-32h48v32'/%3E%3C/g%3E%3Cg fill='%2300d1ff' fill-opacity='0.16'%3E%3Ccircle cx='8' cy='8' r='2'/%3E%3Ccircle cx='56' cy='40' r='2'/%3E%3Ccircle cx='88' cy='8' r='2'/%3E%3Ccircle cx='32' cy='112' r='2'/%3E%3Ccircle cx='120' cy='96' r='2'/%3E%3Ccircle cx='112' cy='152' r='2'/%3E%3C/g%3E%3C/svg%3E");
+}
+.hz-rail {
+  background-image: repeating-linear-gradient(
+    to right, rgba(148, 163, 184, 0.16) 0 2px, transparent 2px 14px);
+  height: 3px;
+}
+
+/* --- Modules d'usine : coins coupes, bordure double, rivets ----------- */
+.hz-module {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(0, 0, 0, 0.12)),
+    var(--steel-800);
+  border: 1px solid var(--steel-line);
+  clip-path: polygon(
+    var(--bevel) 0, 100% 0, 100% calc(100% - var(--bevel)),
+    calc(100% - var(--bevel)) 100%, 0 100%, 0 var(--bevel));
+}
+.hz-module::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  clip-path: inherit;
+  pointer-events: none;
+}
+.hz-module--core {
+  border-color: rgba(0, 209, 255, 0.38);
+  box-shadow: 0 0 0 1px rgba(0, 209, 255, 0.10), 0 18px 40px -24px rgba(0, 209, 255, 0.55);
+}
+.hz-module--crit { border-color: rgba(245, 158, 11, 0.40); }
+.hz-module--ok   { border-color: rgba(16, 185, 129, 0.38); }
+.hz-rivets::before,
+.hz-rivets::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  background-image: radial-gradient(circle, var(--rivet) 55%, transparent 60%);
+  background-size: 3px 22px;
+  background-repeat: repeat-y;
+  pointer-events: none;
+}
+.hz-rivets::before { left: 7px; }
+.hz-rivets::after { right: 7px; }
+
+/* --- Voyants LED (etat reel uniquement : aucun clignotement decoratif) - */
+.hz-led {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sig-idle);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45), 0 0 8px currentColor;
+  color: var(--sig-idle);
+}
+.hz-led--ok    { background: var(--sig-ok);    color: var(--sig-ok); }
+.hz-led--core  { background: var(--sig-core);  color: var(--sig-core); }
+.hz-led--warn  { background: var(--sig-crit);  color: var(--sig-crit); }
+.hz-led--err   { background: var(--sig-danger); color: var(--sig-danger); }
+.hz-led--wait  { background: var(--sig-wait);  color: var(--sig-wait); }
+.hz-led--live  { animation: hz-led-pulse 1.6s ease-in-out infinite; }
+
+.hz-led-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-tech);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--steel-muted);
+}
+
+/* --- Convoyeurs : flux lumineux entre postes (SVG ou CSS) -------------- */
+.hz-conveyor {
+  position: relative;
+  height: 2px;
+  background: linear-gradient(90deg, var(--steel-line), var(--steel-line-2), var(--steel-line));
+  overflow: hidden;
+}
+.hz-conveyor::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg, var(--sig-core) 0 10px, transparent 10px 26px);
+  background-size: 26px 100%;
+  opacity: 0.85;
+  animation: hz-flow 1.1s linear infinite;
+}
+.hz-conveyor--crit::after { background-image: repeating-linear-gradient(90deg, var(--sig-crit) 0 10px, transparent 10px 26px); }
+.hz-conveyor--ok::after   { background-image: repeating-linear-gradient(90deg, var(--sig-ok) 0 10px, transparent 10px 26px); }
+.hz-conveyor--idle::after { animation: none; opacity: 0.35; }
+.hz-conveyor--vertical {
+  width: 2px; height: 100%;
+  background: linear-gradient(180deg, var(--steel-line), var(--steel-line-2));
+}
+.hz-conveyor--vertical::after {
+  background-image: repeating-linear-gradient(180deg, var(--sig-core) 0 10px, transparent 10px 26px);
+  background-size: 100% 26px;
+  animation-name: hz-flow-y;
+}
+
+.hz-post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  min-width: 132px;
+  background: var(--steel-850);
+  border: 1px solid var(--steel-line);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.hz-post__name { font-family: var(--font-display); font-size: 13px; font-weight: 600; }
+.hz-post__role { font-family: var(--font-tech); font-size: 10px; letter-spacing: 0.08em;
+                 text-transform: uppercase; color: var(--steel-muted); }
+
+/* --- Barre de progression segmentee (telemetrie) ----------------------- */
+.hz-segbar { display: flex; gap: 3px; }
+.hz-segbar > i {
+  flex: 1;
+  height: 6px;
+  background: var(--steel-700);
+  clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
+}
+.hz-segbar > i[data-on="1"] { background: var(--sig-core); box-shadow: 0 0 6px var(--sig-core-soft); }
+.hz-segbar > i[data-on="ok"] { background: var(--sig-ok); }
+.hz-segbar > i[data-on="warn"] { background: var(--sig-crit); }
+
+/* --- Balanced-armature / surbrillance de module ------------------------ */
+.hz-module--interactive { transition: border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease; }
+.hz-module--interactive:hover {
+  border-color: rgba(0, 209, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 209, 255, 0.12), 0 22px 44px -26px rgba(0, 209, 255, 0.6);
+  transform: translateY(-1px);
+}
+
+/* --- Balayage lumineux : uniquement pendant une operation reelle ------- */
+.hz-scan { position: relative; overflow: hidden; }
+.hz-scan::before {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; width: 28%;
+  background: linear-gradient(90deg, transparent, var(--scan), transparent);
+  animation: hz-scan-x 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+.hz-headrail {
+  display: flex; align-items: center; gap: 10px;
+  padding-bottom: 8px; margin-bottom: 10px;
+  border-bottom: 1px solid var(--steel-line);
+}
+.hz-headrail__slot {
+  flex: 1; height: 1px;
+  background: repeating-linear-gradient(90deg, rgba(148,163,184,0.28) 0 6px, transparent 6px 12px);
+}
+
+/* --- Mouvement --------------------------------------------------------- */
+@keyframes hz-flow   { from { background-position: 0 0; } to { background-position: 26px 0; } }
+@keyframes hz-flow-y { from { background-position: 0 0; } to { background-position: 0 26px; } }
+@keyframes hz-led-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes hz-scan-x { 0% { left: -30%; } 100% { left: 102%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hz-conveyor::after,
+  .hz-led--live,
+  .hz-scan::before { animation: none !important; }
+  .hz-module--interactive { transition: none !important; }
+}
+
+
