@@ -218,3 +218,82 @@ async def exchange_code(provider: str, code: str) -> dict[str, Any]:
         "expires_in": data.get("expires_in"),
         "open_id": data.get("open_id"),
     }
+
+
+#: Endpoints de renouvellement (le jeton d'accès expire en ~1 h chez Google).
+TOKEN_ENDPOINTS = {"google": "https://oauth2.googleapis.com/token"}
+
+
+def is_token_expired(secret: dict[str, Any] | None, *, margin_s: int = 120) -> bool:
+    """Vrai si le jeton d'accès est expiré (ou sur le point de l'être).
+
+    Sans information d'expiration, on renvoie **faux** : on ne renouvelle pas à
+    l'aveugle, on tente l'appel et l'erreur réelle remonte s'il est refusé.
+    """
+    if not isinstance(secret, dict):
+        return False
+    try:
+        stored_at = int(secret.get("stored_at") or 0)
+        expires_in = int(secret.get("expires_in") or 0)
+    except (TypeError, ValueError):
+        return False
+    if not stored_at or not expires_in:
+        return False
+    return time.time() >= (stored_at + expires_in - margin_s)
+
+
+async def refresh_access_token(integration_id: str) -> dict[str, Any] | None:
+    """Renouvelle le jeton d'accès d'une connexion OAuth avec son `refresh_token`.
+
+    Renvoie la connexion **mise à jour** (et l'enregistre), ou `None` si le
+    renouvellement n'est pas possible (pas de `refresh_token`, client absent,
+    refus du fournisseur) : l'appelant décide alors du message à afficher.
+
+    Le `refresh_token` n'est jamais renvoyé par une API ni journalisé.
+    """
+    secret = load_secret(integration_id)
+    if not isinstance(secret, dict):
+        return None
+    provider = str(secret.get("provider") or "")
+    cfg = PROVIDERS.get(provider)
+    endpoint = TOKEN_ENDPOINTS.get(provider)
+    refresh = str(secret.get("refresh_token") or "").strip()
+    if cfg is None or not endpoint or not refresh:
+        return None
+    client_id = _env(cfg["client_id_env"])
+    client_secret = _env(cfg["client_secret_env"])
+    if not client_id or not client_secret:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                endpoint,
+                data={
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh,
+                },
+            )
+    except httpx.HTTPError:
+        return None
+    if response.status_code >= 400:
+        return None
+    try:
+        data = response.json()
+    except ValueError:
+        return None
+    token = str(data.get("access_token") or "").strip()
+    if not token:
+        return None
+    # Google ne renvoie pas toujours un nouveau refresh_token : on conserve l'ancien.
+    store_secret(
+        integration_id,
+        provider,
+        {
+            "access_token": token,
+            "refresh_token": refresh,
+            "expires_in": data.get("expires_in"),
+        },
+    )
+    return load_secret(integration_id)

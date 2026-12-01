@@ -25,7 +25,10 @@ GOOGLE_HANDS = (
 def _appelle(tool_id: str, params: dict, monkeypatch, reponse: dict):
     """Exécute la main enregistrée, en capturant l'appel Google construit."""
     appels: list[dict] = []
-    monkeypatch.setattr(tool_runtime, "_google_token", lambda db, params: "jeton-de-test")
+    async def _faux_jeton(db, params):
+        return 'jeton-de-test'
+
+    monkeypatch.setattr(tool_runtime, '_google_token', _faux_jeton)
 
     async def faux_appel(token, method, url, **kwargs):
         appels.append({"token": token, "method": method, "url": url, **kwargs})
@@ -132,17 +135,23 @@ def test_calendar_list_et_create(monkeypatch):
     assert resultat2["created"] is True
 
 
-def test_refus_lisibles_sans_connexion_et_sans_parametre(monkeypatch):
-    # Sans connexion désignée : refus explicite, jamais de jeton inventé.
+def test_refus_lisibles_sans_connexion():
+    '''Sans connexion designee : refus explicite, jamais de jeton invente.'''
     with pytest.raises(tool_runtime.ToolError) as erreur:
-        tool_runtime._google_token(None, {})
-    assert "Connexion Google requise" in str(erreur.value)
+        asyncio.run(tool_runtime._google_token(None, {}))
+    assert 'Connexion Google requise' in str(erreur.value)
 
-    monkeypatch.setattr(tool_runtime, "_google_token", lambda db, params: "jeton-de-test")
+
+def test_refus_sans_parametre_obligatoire(monkeypatch):
+    async def _faux_jeton(db, params):
+        return 'jeton-de-test'
+
+    monkeypatch.setattr(tool_runtime, '_google_token', _faux_jeton)
     with pytest.raises(tool_runtime.ToolError) as sans_fichier:
-        asyncio.run(tool_runtime._HANDLERS["tool-drive-read"](None, {}))
-    assert "file_id" in str(sans_fichier.value)
+        asyncio.run(tool_runtime._HANDLERS['tool-drive-read'](None, {}))
+    assert 'file_id' in str(sans_fichier.value)
 
     with pytest.raises(tool_runtime.ToolError) as sans_dates:
-        asyncio.run(tool_runtime._HANDLERS["tool-calendar-create"](None, {"title": "x"}))
-    assert "start" in str(sans_dates.value)
+        asyncio.run(tool_runtime._HANDLERS['tool-calendar-create'](None, {'title': 'x'}))
+    assert 'start' in str(sans_dates.value)
+

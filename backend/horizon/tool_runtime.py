@@ -691,11 +691,10 @@ async def _email_send(db, params: dict[str, Any]) -> dict[str, Any]:
             from . import oauth_connectors
 
             secret = oauth_connectors.load_secret(row["id"]) or {}
-            token = str(secret.get("access_token") or "").strip()
-            if not token:
-                raise ToolError(f"Connexion « {account} » non autorisée : reconnectez via OAuth.")
             if secret.get("provider") == "google":
-                return await _gmail_send(token, to, subject, body)
+                # Jeton renouvelé si nécessaire : un envoi ne doit pas mourir
+                # parce que le jeton d'accès a expiré.
+                return await _gmail_send(await _google_token(db, params), to, subject, body)
             raise ToolError("Ce fournisseur OAuth ne gère pas l'envoi d'e-mail.")
 
     host = _env("HORIZON_SMTP_HOST")
@@ -1050,11 +1049,13 @@ GOOGLE_SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
 GOOGLE_CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
 
-def _google_token(db: Any, params: dict[str, Any]) -> str:
-    """Jeton OAuth Google de la connexion désignée (`account`, id ou nom).
+async def _google_token(db: Any, params: dict[str, Any]) -> str:
+    """Jeton OAuth Google **valide** de la connexion désignée (`account`, id ou nom).
 
     Aucun secret n'est saisi : le jeton vient de la connexion OAuth déjà
     autorisée (Gmail). Élargir les scopes suffit à ouvrir Drive/Sheets/Calendar.
+    Si le jeton d'accès est expiré (≈1 h), il est **renouvelé automatiquement**
+    avec le `refresh_token` stocké — sinon la connexion mourrait en silence.
     """
     account = str(params.get("account") or "").strip()
     if not account:
@@ -1075,6 +1076,10 @@ def _google_token(db: Any, params: dict[str, Any]) -> str:
     secret = oauth_connectors.load_secret(row["id"]) or {}
     if str(secret.get("provider") or "") != "google":
         raise ToolError("Cette connexion OAuth n'est pas une connexion Google.")
+    if oauth_connectors.is_token_expired(secret):
+        rafraichi = await oauth_connectors.refresh_access_token(row["id"])
+        if rafraichi is not None:
+            secret = rafraichi
     token = str(secret.get("access_token") or "").strip()
     if not token:
         raise ToolError(f"Connexion « {account} » non autorisée : reconnectez via OAuth.")
@@ -1122,7 +1127,7 @@ async def _google_request(
 @handler("tool-drive-list")
 async def _drive_list(db, params: dict[str, Any]) -> dict[str, Any]:
     """Lister des fichiers Drive (par défaut : les 20 plus récents)."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     limit = max(1, min(int(params.get("limit") or 20), 100))
     query = str(params.get("query") or "").strip()
     data = await _google_request(
@@ -1142,7 +1147,7 @@ async def _drive_list(db, params: dict[str, Any]) -> dict[str, Any]:
 @handler("tool-drive-read")
 async def _drive_read(db, params: dict[str, Any]) -> dict[str, Any]:
     """Lire le contenu d'un fichier Drive (texte, JSON, CSV…)."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     file_id = str(params.get("file_id") or "").strip()
     if not file_id:
         raise ToolError("Identifiant de fichier Drive requis (file_id).")
@@ -1155,7 +1160,7 @@ async def _drive_read(db, params: dict[str, Any]) -> dict[str, Any]:
 @handler("tool-drive-upload")
 async def _drive_upload(db, params: dict[str, Any]) -> dict[str, Any]:
     """Déposer un fichier texte dans Drive (multipart, une seule requête)."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     name = str(params.get("name") or "").strip()
     if not name:
         raise ToolError("Nom de fichier requis (name).")
@@ -1181,7 +1186,7 @@ async def _drive_upload(db, params: dict[str, Any]) -> dict[str, Any]:
 @handler("tool-sheets-read")
 async def _sheets_read(db, params: dict[str, Any]) -> dict[str, Any]:
     """Lire une plage d'un tableur Google Sheets."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     sheet_id = str(params.get("spreadsheet_id") or "").strip()
     if not sheet_id:
         raise ToolError("Identifiant de tableur requis (spreadsheet_id).")
@@ -1196,7 +1201,7 @@ async def _sheets_read(db, params: dict[str, Any]) -> dict[str, Any]:
 @handler("tool-sheets-append")
 async def _sheets_append(db, params: dict[str, Any]) -> dict[str, Any]:
     """Ajouter une ou plusieurs lignes à un tableur Google Sheets."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     sheet_id = str(params.get("spreadsheet_id") or "").strip()
     if not sheet_id:
         raise ToolError("Identifiant de tableur requis (spreadsheet_id).")
@@ -1225,7 +1230,7 @@ async def _sheets_append(db, params: dict[str, Any]) -> dict[str, Any]:
 @handler("tool-calendar-list")
 async def _calendar_list(db, params: dict[str, Any]) -> dict[str, Any]:
     """Lister les prochains événements du calendrier principal."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     limit = max(1, min(int(params.get("limit") or 10), 50))
     time_min = str(params.get("from") or "").strip()
     data = await _google_request(
@@ -1260,7 +1265,7 @@ async def _calendar_list(db, params: dict[str, Any]) -> dict[str, Any]:
 @handler("tool-calendar-create")
 async def _calendar_create(db, params: dict[str, Any]) -> dict[str, Any]:
     """Créer un événement dans le calendrier principal."""
-    token = _google_token(db, params)
+    token = await _google_token(db, params)
     summary = str(params.get("title") or params.get("summary") or "").strip()
     if not summary:
         raise ToolError("Titre de l'événement requis (title).")
