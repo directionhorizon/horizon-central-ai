@@ -159,6 +159,14 @@ def test_outil_reellement_utilise_par_lagent(monkeypatch):
     last_user = seen[-1]["messages"][-1]["content"]
     assert "CONTENU-REEL-42" in last_user
     assert len(seen) == 2
+    # Traçabilité : l'exécution de l'agent est journalisée (pas seulement les refus).
+    with connect() as db:
+        entries = db.execute(
+            "SELECT action,actor FROM operation_log WHERE target_type='tool'"
+            " AND target_id='tool-file-read' AND action='tool.run' AND actor=?",
+            (f"agent:{agent}",),
+        ).fetchall()
+    assert entries, "exécution d'outil par un agent non journalisée"
 
 
 # --- 2. Main non attribuée : refus annoncé, aucune lecture ----------------

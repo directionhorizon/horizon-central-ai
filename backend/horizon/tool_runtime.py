@@ -31,6 +31,7 @@ from . import approvals
 from . import payment_providers
 from . import tool_policy
 from .db import now
+from .repositories import operations
 
 DEFAULT_TIMEOUT = 20.0
 MAX_OUTPUT = 20000
@@ -1019,6 +1020,21 @@ async def run_tool(
         {"actor": str(actor or ""), "agent_id": str(agent_id or ""), "origin": str(origin or "")}
     )
     try:
-        return await fn(db, params or {})
+        outcome = await fn(db, params or {})
     finally:
         _CALL_CONTEXT.reset(token)
+    if origin != "api":
+        # Traçabilité : une exécution interne (agent, mission, tâche planifiée) n'a
+        # pas de route HTTP pour la journaliser ; on l'écrit ici, sans secret.
+        try:
+            operations.log(
+                db,
+                actor=str(actor or f"agent:{agent_id or 'inconnu'}"),
+                action="tool.run",
+                target_type="tool",
+                target_id=tool_id,
+                detail=f"Exécution réussie ({origin}).",
+            )
+        except Exception:  # pragma: no cover - la journalisation ne bloque pas l'exécution
+            pass
+    return outcome
