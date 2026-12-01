@@ -60,8 +60,9 @@ https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive
 cumule pas silencieusement — vérifié par test). Sans cette répétition, l'envoi
 d'e-mail cesse de fonctionner.
 
-**Étape 3** — redéployer, puis dans l'app : `Intégrations` → **Connecter Google**
-(une seule autorisation couvre toutes les capacités ci-dessus).
+**Étape 3** — redéployer, puis dans l'app : menu **Capacités → « Connexions »**
+(adresse directe : `/integrations`) → carte **Google** → bouton de connexion. Une seule
+autorisation couvre toutes les capacités ci-dessus.
 
 Note : `drive.file` = accès **uniquement** aux fichiers créés/ouverts par HORIZON
 (moindre privilège, le plus sûr). `HORIZON_GOOGLE_REDIRECT_URI` ne change pas.
