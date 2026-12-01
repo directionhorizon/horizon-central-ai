@@ -110,3 +110,20 @@ def count_documents(db: sqlite3.Connection, project_id: str | None = None) -> in
     else:
         row = db.execute("SELECT COUNT(*) AS n FROM documents WHERE status='active'").fetchone()
     return int(row["n"]) if row else 0
+
+
+def list_for_system(db: sqlite3.Connection, orchestrator_id: str) -> list[dict[str, Any]]:
+    """Documents rattachés à un système d'orchestration (tag `system:<id>`).
+
+    Sert à faire respecter le cadre du système (sa spécification, son soul) au
+    moment de l'exécution, et pas seulement dans sa fiche.
+    """
+    if not orchestrator_id:
+        return []
+    pattern = f"%system:{orchestrator_id}%"
+    rows = db.execute(
+        f"SELECT {FIELDS} FROM documents WHERE status='active' AND tags LIKE ?"
+        " ORDER BY updated_at DESC",
+        (pattern,),
+    ).fetchall()
+    return [dict(row) for row in rows]

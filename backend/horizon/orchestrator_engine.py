@@ -195,9 +195,16 @@ def _contributions_text(outputs: list[dict[str, Any]]) -> str:
 
 
 async def plan_steps(
-    provider: dict[str, Any], system: dict[str, Any], mission: dict[str, Any], agents: list[dict[str, Any]]
+    provider: dict[str, Any],
+    system: dict[str, Any],
+    mission: dict[str, Any],
+    agents: list[dict[str, Any]],
+    frame: str = "",
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
     """Décompose la mission et route chaque étape vers un agent du système.
+
+    Le cadre du système (spécification + soul) est passé au planificateur : il ne
+    peut donc pas planifier une action que le soul interdit.
 
     Renvoie aussi la consommation réelle de l'appel de planification (auparavant
     perdue), pour que le comptage d'une mission couvre **tous** les appels LLM.
@@ -209,6 +216,8 @@ async def plan_steps(
         min_steps=2,
         max_steps=limit,
     )
+    if frame:
+        prompt = f"{frame}\n\n{prompt}"
     request = (
         f"Mission : {mission.get('title')}\n"
         f"Description : {mission.get('description') or '(aucune)'}"
@@ -223,14 +232,21 @@ async def consolidate(
     system: dict[str, Any],
     mission: dict[str, Any],
     outputs: list[dict[str, Any]],
+    frame: str = "",
 ) -> dict[str, Any]:
-    """L'agent coordinateur produit la synthèse finale des contributions."""
+    """L'agent coordinateur produit la synthèse finale des contributions.
+
+    Le cadre du système lui est donné : le résultat final doit respecter le soul,
+    comme les étapes qui l'ont produit.
+    """
     prompt = FINAL_PROMPT.format(
         system=system.get("name") or system.get("id"),
         title=mission.get("title"),
         description=mission.get("description") or "(aucune)",
         contributions=_contributions_text(outputs),
     )
+    if frame:
+        prompt = f"{frame}\n\n{prompt}"
     result = await _chat(provider, prompt, "Produis le résultat final consolidé.")
     return {
         "content": result.get("content") or "",
@@ -255,7 +271,8 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
     except native_engine.NativeEngineError as error:
         raise OrchestrationError(str(error)) from error
 
-    steps, plan_usage = await plan_steps(provider, system, mission, agents)
+    frame = native_engine.system_frame(db, system["id"])
+    steps, plan_usage = await plan_steps(provider, system, mission, agents, frame)
     for index, step in enumerate(steps):
         missions_repo.add_step(
             db,
@@ -393,7 +410,7 @@ async def execute(db: sqlite3.Connection, system: dict[str, Any], mission: dict[
             }
         )
 
-    final = await consolidate(provider, system, mission, outputs)
+    final = await consolidate(provider, system, mission, outputs, frame)
     usage_items.append(final.get("usage") or {})
     final_status = (
         "limit_reached"

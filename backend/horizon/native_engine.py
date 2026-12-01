@@ -17,9 +17,46 @@ from typing import Any
 from . import llm
 from . import tool_runtime
 from .repositories import agents as agents_repo
+from .repositories import documents as documents_repo
 from .repositories import llm as llm_repo
 from .repositories import skills as skills_repo
 from .repositories import tools as tools_repo
+
+#: Bornes du cadre système injecté dans les prompts (coût maîtrisé).
+SPEC_LIMIT = 2000
+SOUL_LIMIT = 1200
+
+
+def system_frame(
+    db: sqlite3.Connection,
+    orchestrator_id: str,
+    *,
+    spec_limit: int = SPEC_LIMIT,
+    soul_limit: int = SOUL_LIMIT,
+) -> str:
+    """Cadre du système, lu dans la mémoire documentaire (spécification + soul).
+
+    Sans document rattaché, renvoie une chaîne vide : aucune règle n'est inventée.
+    """
+    documents = documents_repo.list_for_system(db, orchestrator_id)
+    spec = next(
+        (item for item in documents if "spec" in str(item.get("tags") or "").lower()), None
+    )
+    soul = next(
+        (item for item in documents if "soul" in str(item.get("tags") or "").lower()), None
+    )
+    blocks: list[str] = []
+    if spec and str(spec.get("content") or "").strip():
+        blocks.append(
+            "SPÉCIFICATION DU SYSTÈME (périmètre et livrables attendus) :\n"
+            + str(spec["content"]).strip()[:spec_limit]
+        )
+    if soul and str(soul.get("content") or "").strip():
+        blocks.append(
+            "SOUL DU SYSTÈME — RÈGLES NON NÉGOCIABLES :\n"
+            + str(soul["content"]).strip()[:soul_limit]
+        )
+    return "\n\n".join(blocks)
 
 
 class NativeEngineError(RuntimeError):
@@ -45,39 +82,44 @@ def _build_prompt(
 
 
 def _build_system_prompt(
-    agent: dict[str, Any], skills: list[dict[str, Any]], tool_block: str = ""
+    agent: dict[str, Any],
+    skills: list[dict[str, Any]],
+    tool_block: str = "",
+    frame: str = "",
 ) -> str:
-    """Assemble le prompt système de l'agent en y injectant ses compétences.
+    """Assemble le prompt système de l'agent : mandat, cadre du système, compétences, mains.
 
-    Les compétences rattachées au système d'orchestration sont héritées par tous
-    ses agents ; celles rattachées à l'agent le spécialisent. Aucune compétence
-    n'est inventée : seules les fiches réellement présentes sont injectées.
+    Le **cadre du système** (sa spécification et son soul, lus dans la mémoire
+    documentaire) est placé avant les compétences : il prime sur le confort.
+    Aucune compétence n'est inventée : seules les fiches réellement présentes sont
+    injectées.
     """
     base = agent.get("spec") or (
         "Tu es un agent de HORIZON CENTRAL AI. Livre un résultat clair et vérifiable."
     )
-    if not skills:
-        return f"{base}\n\n{tool_block}".strip() if tool_block else base
-    lines = [base, "", "Compétences disponibles pour cette mission :"]
-    for skill in skills:
-        name = str(skill.get("name") or "").strip()
-        if not name:
-            continue
-        category = str(skill.get("category") or "").strip()
-        description = str(skill.get("description") or "").strip()
-        label = f"- {name}" + (f" ({category})" if category else "")
-        if description:
-            label += f" : {description}"
-        lines.append(label)
-    lines.append("")
-    lines.append(
-        "Mobilise ces compétences quand elles servent la mission ; ne les invente pas "
-        "et ne prétends pas en utiliser une qui n'est pas listée."
-    )
+    sections: list[str] = [base]
+    if frame:
+        sections += ["", frame]
+    if skills:
+        sections += ["", "Compétences disponibles pour cette mission :"]
+        for skill in skills:
+            name = str(skill.get("name") or "").strip()
+            if not name:
+                continue
+            category = str(skill.get("category") or "").strip()
+            description = str(skill.get("description") or "").strip()
+            label = f"- {name}" + (f" ({category})" if category else "")
+            if description:
+                label += f" : {description}"
+            sections.append(label)
+        sections += [
+            "",
+            "Mobilise ces compétences quand elles servent la mission ; ne les invente pas "
+            "et ne prétends pas en utiliser une qui n'est pas listée.",
+        ]
     if tool_block:
-        lines.append("")
-        lines.append(tool_block)
-    return "\n".join(lines)
+        sections += ["", tool_block]
+    return "\n".join(sections).strip()
 
 
 def _system_config(system: dict[str, Any]) -> dict[str, Any]:
@@ -276,7 +318,10 @@ async def run_mission(
         if max_calls
         else []
     )
-    system_prompt = _build_system_prompt(agent, skills, _tool_block(available, max_calls))
+    frame = system_frame(db, orchestrator["id"])
+    system_prompt = _build_system_prompt(
+        agent, skills, _tool_block(available, max_calls), frame
+    )
     messages: list[dict[str, str]] = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": _build_prompt(agent, mission, step)},
