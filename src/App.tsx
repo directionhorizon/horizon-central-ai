@@ -16,11 +16,11 @@ import { AgentsToolsCatalog } from './pages/agents-tools-catalog/AgentsToolsCata
 import { Payments } from './pages/payments/Payments';
 import { SystemAssistant } from './pages/system-assistant/SystemAssistant';
 import { Cockpit } from './pages/cockpit/Cockpit';
-import { ControlRoom } from './pages/control-room/ControlRoom';
+import { ProductionLines } from './pages/production-lines/ProductionLines';
 import { ChatSessionProvider, useChatSession } from './shared/ChatSessionContext';
 import { ConnectionsProvider } from './shared/ConnectionsContext';
 
-type PageId = 'control-room' | 'cockpit' | 'workbench' | 'projects' | 'models' | 'orchestrators' | 'assistant' | 'agents' | 'integrations' | 'skills' | 'payments' | 'memory' | 'control' | 'monitor' | 'sync';
+type PageId = 'production-lines' | 'cockpit' | 'workbench' | 'projects' | 'models' | 'orchestrators' | 'assistant' | 'agents' | 'integrations' | 'skills' | 'payments' | 'memory' | 'control' | 'monitor' | 'sync';
 /**
  * Navigation par espaces (étape 1) : 11 pages deviennent 4 espaces.
  *
@@ -58,7 +58,7 @@ const pages = [
   { id: 'control' as const, path: '/control', label: 'Centre de contrôle', icon: Bot },
   { id: 'monitor' as const, path: '/monitor', label: 'Supervision', icon: Activity },
   { id: 'sync' as const, path: '/sync', label: 'Synchronisation', icon: Cloud },
-  { id: 'control-room' as const, path: '/control-room', label: 'Salle de contrôle', icon: Factory },
+  { id: 'production-lines' as const, path: '/production-lines', label: 'Lignes de production', icon: Factory },
 ];
 
 type NavGroup = {
@@ -70,10 +70,10 @@ type NavGroup = {
 
 /** Les 4 espaces de travail. L'ordre suit le parcours réel : travailler, organiser, brancher, surveiller. */
 const groups: NavGroup[] = [
-  { id: 'work', label: 'Travailler', icon: LayoutDashboard, pages: ['control-room', 'workbench', 'cockpit'] },
+  { id: 'work', label: 'Travailler', icon: LayoutDashboard, pages: ['workbench', 'cockpit'] },
   { id: 'missions', label: 'Missions', icon: FolderKanban, pages: ['projects'] },
   { id: 'capabilities', label: 'Capacités', icon: Network, pages: ['orchestrators', 'assistant', 'agents', 'models', 'integrations', 'skills', 'payments'] },
-  { id: 'system', label: 'Système', icon: Activity, pages: ['memory', 'control', 'monitor', 'sync'] },
+  { id: 'system', label: 'Système', icon: Activity, pages: ['memory', 'control', 'production-lines', 'monitor', 'sync'] },
 ];
 
 const pageById = (id: PageId) => pages.find((page) => page.id === id)!;
@@ -166,7 +166,7 @@ function AppShell() {
         <Routes>
           <Route path="/" element={<Navigate to="/workbench" replace />} />
           <Route path="/cockpit" element={workspace('cockpit', <Cockpit />)} />
-        <Route path="/control-room" element={workspace('control-room', <ControlRoom />)} />
+        <Route path="/production-lines" element={workspace('production-lines', <ProductionLines />)} />
           <Route path="/cockpit/:sessionId" element={workspace('cockpit', <Cockpit />)} />
           <Route path="/workbench" element={workspace('workbench', <MainWorkbench />)} />
           <Route path="/workbench/:sessionId" element={workspace('workbench', <MainWorkbench />)} />

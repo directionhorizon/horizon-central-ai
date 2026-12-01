@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { CornerDownLeft, Gauge, Radio, ShieldCheck } from 'lucide-react';
+import { CornerDownLeft, Gauge, Radio, ShieldCheck, Waypoints } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useChatSession } from '../shared/ChatSessionContext';
 
 /** Petit utilitaire : expose `--bevel` (taille de coupe d'angle) en style typé. */
@@ -12,6 +13,10 @@ const bevel = (size: string): CSSProperties => ({ '--bevel': size } as CSSProper
  * biseautés, rivets, liseré lumineux), télémétrie en temps réel, et l'axe de
  * dialogue avec le système. Le balayage lumineux n'apparaît **que** pendant une
  * opération réelle (`busy`), conformément à la règle de mouvement du projet.
+ *
+ * `composer` : le dialogue se tient **à un seul endroit** (le poste de pilotage).
+ * En supervision, on l'omet et le hub renvoie vers ce poste au lieu de dupliquer
+ * une zone de saisie.
  */
 export interface CoreTelemetry {
   label: string;
@@ -22,6 +27,7 @@ export interface CoreTelemetry {
 interface Props {
   telemetry: CoreTelemetry[];
   busy?: boolean;
+  composer?: boolean;
 }
 
 const LED_CLASS: Record<CoreTelemetry['state'], string> = {
@@ -33,7 +39,8 @@ const LED_CLASS: Record<CoreTelemetry['state'], string> = {
   wait: 'hz-led hz-led--wait',
 };
 
-export function CoreHub({ telemetry, busy = false }: Props) {
+export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
+  const navigate = useNavigate();
   const { messages, status, sendMessage, errorMessage } = useChatSession();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -106,7 +113,9 @@ export function CoreHub({ telemetry, busy = false }: Props) {
       >
         {feed.length === 0 ? (
           <p className="hz-telemetry" style={{ margin: 0, color: 'var(--steel-muted)' }}>
-            Console prête — adressez une instruction au système.
+            {composer
+              ? 'Console prête — adressez une instruction au système.'
+              : 'Aucun échange récent. Le dialogue se tient au poste de pilotage.'}
           </p>
         ) : (
           feed.map((message, index) => (
@@ -134,32 +143,48 @@ export function CoreHub({ telemetry, busy = false }: Props) {
         </p>
       )}
 
-      <div className="mt-3 flex items-end gap-2">
-        <label className="sr-only" htmlFor="core-instruction">Instruction destinée à HORIZON CORE</label>
-        <textarea
-          id="core-instruction"
-          className="hz-textarea"
-          style={{ minHeight: 54, fontFamily: 'var(--font-tech)', fontSize: 13 }}
-          placeholder="Décrivez la mission — le système route vers la ligne compétente."
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void submit();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="hz-btn hz-btn--primary"
-          onClick={() => void submit()}
-          disabled={!canSend}
-        >
-          {busy ? <Radio size={15} /> : <CornerDownLeft size={15} />}
-          <span>{busy ? 'En cours' : 'Transmettre'}</span>
-        </button>
-      </div>
+      {composer ? (
+        <div className="mt-3 flex items-end gap-2">
+          <label className="sr-only" htmlFor="core-instruction">Instruction destinée à HORIZON CORE</label>
+          <textarea
+            id="core-instruction"
+            className="hz-textarea"
+            style={{ minHeight: 54, fontFamily: 'var(--font-tech)', fontSize: 13 }}
+            placeholder="Décrivez la mission — le système route vers la ligne compétente."
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="hz-btn hz-btn--primary"
+            onClick={() => void submit()}
+            disabled={!canSend}
+          >
+            {busy ? <Radio size={15} /> : <CornerDownLeft size={15} />}
+            <span>{busy ? 'En cours' : 'Transmettre'}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="hz-btn hz-btn--primary"
+            onClick={() => navigate('/cockpit')}
+          >
+            <Waypoints size={15} />
+            <span>Ouvrir le poste de pilotage</span>
+          </button>
+          <span className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
+            Le dialogue avec le système se tient au poste de pilotage — ici, supervision.
+          </span>
+        </div>
+      )}
 
       <footer
         className="hz-telemetry mt-3 flex flex-wrap items-center gap-x-4 gap-y-1"

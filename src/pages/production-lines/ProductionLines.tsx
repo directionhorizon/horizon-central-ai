@@ -27,13 +27,14 @@ const RUNNING = new Set([
 ]);
 
 /**
- * Salle de contrôle — vue d'usine de HORIZON CENTRAL AI.
+ * Lignes de production — supervision de l'usine agentique.
  *
- * Le haut de page est le **poste de pilotage central** (HORIZON CORE) ; dessous,
- * les **chaînes de circulation** montrent les lignes de production agentiques.
- * Toutes les valeurs proviennent d'états mesurés : aucun indicateur décoratif.
+ * Espace de **surveillance** (groupe « Système ») : état du hub HORIZON CORE,
+ * puis les chaînes de circulation (systèmes = lignes, agents = postes, missions =
+ * produits en circulation). **Aucun dialogue ici** : il se tient à un seul endroit,
+ * le poste de pilotage — le hub y renvoie. Toutes les valeurs sont mesurées.
  */
-export function ControlRoom() {
+export function ProductionLines() {
   const [orchestrators, setOrchestrators] = useState<Orchestrator[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [missions, setMissions] = useState<Mission[]>([]);
@@ -41,7 +42,7 @@ export function ControlRoom() {
   const [available, setAvailable] = useState(0);
   const [system, setSystem] = useState<SystemStatus | null>(null);
   const [sync, setSync] = useState<SyncStatus | null>(null);
-  const [core, setCore] = useState<{ status?: string; orchestrator?: { name?: string } } | null>(null);
+  const [routedTo, setRoutedTo] = useState<string>('sélection en cours');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -62,7 +63,7 @@ export function ControlRoom() {
       setAvailable(models.items.filter((item) => item.status === 'available').length);
       setSystem(status);
       setSync(syncStatus);
-      setCore(routed as { status?: string; orchestrator?: { name?: string } } | null);
+      setRoutedTo(routed?.orchestrator?.name ?? 'aucun système compétent');
       setError(null);
     } catch (caught) {
       setError(describeApiError(caught));
@@ -75,8 +76,8 @@ export function ControlRoom() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const running = useMemo(() => missions.filter((m) => RUNNING.has(m.status)).length, [missions]);
-  const failed = useMemo(() => missions.filter((m) => m.status === 'failed').length, [missions]);
+  const running = useMemo(() => missions.filter((mission) => RUNNING.has(mission.status)).length, [missions]);
+  const failed = useMemo(() => missions.filter((mission) => mission.status === 'failed').length, [missions]);
   const conflicts = sync?.queue?.conflicts ?? 0;
   const activeSystems = orchestrators.filter((item) => item.status === 'active').length;
 
@@ -87,8 +88,8 @@ export function ControlRoom() {
       state: available > 0 ? 'ok' : providers > 0 ? 'warn' : 'err',
     },
     {
-      label: 'Lignes de production',
-      value: `${activeSystems}/${orchestrators.length} actives`,
+      label: 'Lignes actives',
+      value: `${activeSystems}/${orchestrators.length}`,
       state: activeSystems > 0 ? 'ok' : 'idle',
     },
     {
@@ -106,13 +107,13 @@ export function ControlRoom() {
   return (
     <div className="hz-enter space-y-5">
       <header className="space-y-1">
-        <p className="hz-eyebrow">Poste de pilotage central</p>
+        <p className="hz-eyebrow">Supervision de l'usine agentique</p>
         <h1 className="hz-title" style={{ fontSize: 26, margin: 0 }}>
-          Salle de contrôle
+          Lignes de production
         </h1>
         <p className="hz-subtitle" style={{ margin: 0 }}>
-          HORIZON CORE pilote les lignes de production agentiques. Chaque indicateur reflète un
-          état mesuré — routeur : {core?.orchestrator?.name ?? 'sélection en cours'}.
+          État des chaînes de circulation pilotées par HORIZON CORE — routage actuel :
+          {' '}{routedTo}.
         </p>
       </header>
 
@@ -122,7 +123,7 @@ export function ControlRoom() {
         </p>
       )}
 
-      <CoreHub telemetry={telemetry} busy={running > 0} />
+      <CoreHub telemetry={telemetry} busy={running > 0} composer={false} />
 
       <section className="space-y-3">
         <div className="hz-headrail">
