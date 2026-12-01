@@ -1049,6 +1049,46 @@ GOOGLE_SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
 GOOGLE_CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
 
+def _connexions_google(db: Any) -> list[dict[str, Any]]:
+    """Connexions OAuth Google réellement utilisables (activées, non archivées)."""
+    from . import oauth_connectors
+
+    if db is None:
+        return []
+    rows = db.execute(
+        "SELECT id, name FROM integrations"
+        " WHERE archived=0 AND method='oauth2' ORDER BY created_at DESC"
+    ).fetchall()
+    utilisables: list[dict[str, Any]] = []
+    for row in rows:
+        secret = oauth_connectors.load_secret(row["id"]) or {}
+        if str(secret.get("provider") or "") != "google":
+            continue
+        if not str(secret.get("access_token") or "").strip():
+            continue
+        utilisables.append({"id": row["id"], "name": row["name"] or row["id"]})
+    return utilisables
+
+
+def _compte_google(db: Any) -> str:
+    """Choisit la connexion Google quand elle n'est pas nommée dans l'appel.
+
+    **Une seule** connexion utilisable → elle est prise d'office (aucune saisie).
+    **Plusieurs** → refus explicite avec la liste : jamais de choix arbitraire.
+    """
+    candidats = _connexions_google(db)
+    if len(candidats) == 1:
+        return str(candidats[0]["id"])
+    if not candidats:
+        raise ToolError(
+            "Aucune connexion Google autorisée : connectez-la dans Capacités → Connexions."
+        )
+    noms = ", ".join(f"« {item['name']} » ({item['id']})" for item in candidats[:5])
+    raise ToolError(
+        f"Plusieurs connexions Google sont disponibles — précisez « account » : {noms}."
+    )
+
+
 async def _google_token(db: Any, params: dict[str, Any]) -> str:
     """Jeton OAuth Google **valide** de la connexion désignée (`account`, id ou nom).
 
@@ -1057,12 +1097,7 @@ async def _google_token(db: Any, params: dict[str, Any]) -> str:
     Si le jeton d'accès est expiré (≈1 h), il est **renouvelé automatiquement**
     avec le `refresh_token` stocké — sinon la connexion mourrait en silence.
     """
-    account = str(params.get("account") or "").strip()
-    if not account:
-        raise ToolError(
-            "Connexion Google requise : indiquez le compte connecté "
-            "(Intégrations → Google → Connecter)."
-        )
+    account = str(params.get("account") or "").strip() or _compte_google(db)
     row = db.execute(
         "SELECT id, method FROM integrations WHERE archived=0 AND (id=? OR name=?) LIMIT 1",
         (account, account),

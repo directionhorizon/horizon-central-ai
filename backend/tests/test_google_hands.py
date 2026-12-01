@@ -141,7 +141,7 @@ def test_refus_lisibles_sans_connexion():
     '''Sans connexion designee : refus explicite, jamais de jeton invente.'''
     with pytest.raises(tool_runtime.ToolError) as erreur:
         asyncio.run(tool_runtime._google_token(None, {}))
-    assert 'Connexion Google requise' in str(erreur.value)
+    assert 'Aucune connexion Google' in str(erreur.value)
 
 
 def test_refus_sans_parametre_obligatoire(monkeypatch):
