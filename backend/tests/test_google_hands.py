@@ -19,6 +19,8 @@ GOOGLE_HANDS = (
     "tool-sheets-append",
     "tool-calendar-list",
     "tool-calendar-create",
+    "tool-youtube-list",
+    "tool-youtube-stats",
 )
 
 
@@ -43,7 +45,7 @@ def _appelle(tool_id: str, params: dict, monkeypatch, reponse: dict):
 def test_les_sept_mains_google_sont_branchees():
     for tool_id in GOOGLE_HANDS:
         assert tool_runtime.is_executable(tool_id), tool_id
-    assert len(tool_runtime.executable_tools()) >= 37
+    assert len(tool_runtime.executable_tools()) >= 39
 
 
 def test_les_fiches_sont_promues_ready_parce_que_le_gestionnaire_existe(client):
@@ -154,4 +156,27 @@ def test_refus_sans_parametre_obligatoire(monkeypatch):
     with pytest.raises(tool_runtime.ToolError) as sans_dates:
         asyncio.run(tool_runtime._HANDLERS['tool-calendar-create'](None, {'title': 'x'}))
     assert 'start' in str(sans_dates.value)
+
+
+def test_youtube_list_et_stats(monkeypatch):
+    resultat, appel = _appelle(
+        'tool-youtube-list',
+        {'limit': 4},
+        monkeypatch,
+        {'items': [{'id': {'videoId': 'v1'}, 'snippet': {'title': 'Titre'}}]},
+    )
+    assert appel['url'] == 'https://www.googleapis.com/youtube/v3/search'
+    assert appel['params']['forMine'] == 'true' and appel['params']['maxResults'] == 4
+    assert resultat['videos'][0]['title'] == 'Titre'
+
+    resultat2, appel2 = _appelle(
+        'tool-youtube-stats',
+        {'video_ids': ['v1', 'v2']},
+        monkeypatch,
+        {'items': [{'id': 'v1', 'snippet': {'title': 'A'}, 'statistics': {'viewCount': '10'}}]},
+    )
+    assert appel2['url'] == 'https://www.googleapis.com/youtube/v3/videos'
+    assert appel2['params']['id'] == 'v1,v2'
+    assert resultat2['videos'][0]['views'] == '10'
+
 

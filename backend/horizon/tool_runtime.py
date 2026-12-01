@@ -1286,3 +1286,71 @@ async def _calendar_create(db, params: dict[str, Any]) -> dict[str, Any]:
     data = await _google_request(token, "POST", GOOGLE_CALENDAR, payload=payload)
     return {"created": True, "event": data}
 
+
+GOOGLE_YOUTUBE = "https://www.googleapis.com/youtube/v3"
+
+
+@handler("tool-youtube-list")
+async def _youtube_list(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lister **mes** vidéos YouTube (chaîne du compte connecté)."""
+    token = _google_token(db, params)
+    limit = max(1, min(int(params.get("limit") or 10), 50))
+    data = await _google_request(
+        token,
+        "GET",
+        f"{GOOGLE_YOUTUBE}/search",
+        params={
+            "part": "snippet",
+            "forMine": "true",
+            "type": "video",
+            "maxResults": limit,
+            "order": "date",
+        },
+    )
+    items = data.get("items") or []
+    return {
+        "videos": [
+            {
+                "id": (item.get("id") or {}).get("videoId"),
+                "title": (item.get("snippet") or {}).get("title"),
+                "published_at": (item.get("snippet") or {}).get("publishedAt"),
+                "channel": (item.get("snippet") or {}).get("channelTitle"),
+            }
+            for item in items
+        ],
+        "count": len(items),
+    }
+
+
+@handler("tool-youtube-stats")
+async def _youtube_stats(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Statistiques publiques d'une ou plusieurs vidéos (vues, likes, commentaires)."""
+    token = _google_token(db, params)
+    raw = params.get("video_ids") or params.get("video_id")
+    ids = raw if isinstance(raw, list) else [raw]
+    ids = [str(item).strip() for item in ids if str(item or "").strip()]
+    if not ids:
+        raise ToolError("Identifiant(s) de vidéo requis (video_id ou video_ids).")
+    if len(ids) > 50:
+        raise ToolError("50 vidéos maximum par appel.")
+    data = await _google_request(
+        token,
+        "GET",
+        f"{GOOGLE_YOUTUBE}/videos",
+        params={"part": "statistics,snippet", "id": ",".join(ids)},
+    )
+    items = data.get("items") or []
+    return {
+        "videos": [
+            {
+                "id": item.get("id"),
+                "title": (item.get("snippet") or {}).get("title"),
+                "views": (item.get("statistics") or {}).get("viewCount"),
+                "likes": (item.get("statistics") or {}).get("likeCount"),
+                "comments": (item.get("statistics") or {}).get("commentCount"),
+            }
+            for item in items
+        ],
+        "count": len(items),
+    }
+
