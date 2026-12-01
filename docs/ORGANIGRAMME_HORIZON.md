@@ -114,6 +114,42 @@ planifie · route (choisit le système) · supervise · vérifie · journalise
 - **Système → moteur d exécution** : le moteur est la **capacité commune** qui répartit une mission entre les agents du système.
 - **Ressources** : mobilisées par la direction, par les systèmes et par l utilisateur.
 
+## Position de l'assistant créateur de systèmes (ajouté le 2026-01-12)
+
+**Il se place dans les fonctions internes d'HORIZON CORE — pas à l'étage des systèmes.**
+
+```
+HORIZON CORE — direction générale
+│
+├── Fonctions internes
+│     ├── Planificateur & routeur ....... build_plan · select_orchestrator
+│     ├── API & registres ............... ◄── l'assistant ÉCRIT ici
+│     │                                   (systèmes · agents · attributions · documents)
+│     ├── Sécurité & permissions
+│     └── Supervision & diagnostic
+│
+└── l'assistant n'EST PAS un système : il ne planifie pas, ne route pas, n'exécute rien
+
+      Ce qu'il fait :
+        1. il propose (1 appel modèle) → l'humain valide à l'écran
+        2. il crée : le système + ses agents + leurs compétences/outils + spec.md / soul.md
+           (écriture journalisée : assistant.create)
+                            │
+                            ▼
+      SYSTÈMES D'ORCHESTRATION — sa sortie devient un PAIR de :
+            MARKETING 360 · FIRST AGENTIC SYSTEM
+```
+
+| Question | Réponse |
+|---|---|
+| Est-ce un système d'orchestration ? | **Non.** Il ne planifie pas, ne route pas, n'exécute aucune mission. |
+| Alors c'est quoi ? | Un **organe de la direction** : le bureau d'enregistrement qui remplit le registre des systèmes. |
+| Où apparaît sa sortie dans l'organigramme ? | À l'étage des **systèmes d'orchestration** : le système qu'il crée est un pair de MARKETING 360 et FIRST AGENTIC SYSTEM, coordonné ensuite par CORE. |
+| Ce qu'il écrit | `orchestrators`, `agents`, `agent_skills`, `agent_tools`, `documents` (spec / soul). Rien d'autre. |
+| Ce qu'il ne sait pas encore faire | ajouter un agent à un **système existant** ; modifier un système existant. |
+
+Dessin : **`ORGANIGRAMME_STRUCTURE_AVEC_ASSISTANT.svg`** (même style que l'organigramme principal).
+
 ## Ce qui reste à faire
 1. **Boucle d appel d outils** dans le moteur : qu un agent appelle réellement une main
    (recherche web, PDF, image, fichiers) au cours de son étape.

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+  <title>HORIZON CENTRAL AI — structure multi-systèmes agentiques et position de l'assistant créateur de systèmes</title>
+  <defs>
+    <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="flVert" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#22c55e"/>
+    </marker>
+    <marker id="flTeal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5eead4"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="800" fill="#030712"/>
+  <text x="40" y="48" font-family="Segoe UI, Arial" font-size="23" fill="#e2e8f0">HORIZON CENTRAL AI — structure multi-systèmes agentiques</text>
+  <text x="40" y="74" font-family="Segoe UI, Arial" font-size="13" fill="#94a3b8">et position de l'assistant créateur de systèmes · hiérarchie de coordination, pas chaîne d'exécution</text>
+
+  <!-- 1. Direction -->
+  <rect x="240" y="100" width="800" height="64" rx="10" fill="#0b1220" stroke="#22c55e" stroke-width="2"/>
+  <text x="262" y="126" font-family="Segoe UI, Arial" font-size="16" fill="#e2e8f0">HORIZON CORE — DIRECTION GÉNÉRALE</text>
+  <text x="262" y="147" font-family="Segoe UI, Arial" font-size="11.5" fill="#94a3b8">planifie · route (choisit le système) · supervise · vérifie · journalise · coordonne les orchestrateurs</text>
+  <line x1="640" y1="166" x2="640" y2="188" stroke="#22c55e" stroke-width="1.5" marker-end="url(#flVert)"/>
+
+  <!-- 2. Fonctions internes -->
+  <rect x="40" y="190" width="1200" height="112" rx="10" fill="#0b1220" stroke="#334155"/>
+  <text x="56" y="214" font-family="Segoe UI, Arial" font-size="13" fill="#e2e8f0">Fonctions internes d'HORIZON CORE</text>
+  <rect x="56" y="224" width="282" height="64" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="72" y="246" font-family="Segoe UI, Arial" font-size="12" fill="#e2e8f0">Planificateur &amp; routeur</text>
+  <text x="72" y="264" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">build_plan · select_orchestrator</text>
+  <text x="72" y="279" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">/api/v1/core/route · /core/plan</text>
+  <rect x="350" y="224" width="282" height="64" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="366" y="246" font-family="Segoe UI, Arial" font-size="12" fill="#e2e8f0">API &amp; registres</text>
+  <text x="366" y="264" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">systèmes · agents · compétences</text>
+  <text x="366" y="279" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">projets · missions · runs · outils</text>
+  <rect x="644" y="224" width="282" height="64" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="660" y="246" font-family="Segoe UI, Arial" font-size="12" fill="#e2e8f0">Sécurité &amp; permissions</text>
+  <text x="660" y="264" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">jetons · capacités · rôles</text>
+  <text x="660" y="279" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">journal d'opérations · approbations</text>
+  <rect x="938" y="224" width="282" height="64" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="954" y="246" font-family="Segoe UI, Arial" font-size="12" fill="#e2e8f0">Supervision &amp; diagnostic</text>
+  <text x="954" y="264" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">statuts · santé · écarts</text>
+  <text x="954" y="279" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">/api/v1/admin/diagnostics</text>
+
+  <!-- 2 -> 3 : l'assistant alimente le registre -->
+  <line x1="491" y1="302" x2="491" y2="334" stroke="#5eead4" stroke-width="1.5" stroke-dasharray="7 5" marker-end="url(#flTeal)"/>
+  <text x="501" y="320" font-family="Segoe UI, Arial" font-size="10.5" fill="#5eead4">il alimente le registre des systèmes</text>
+
+  <!-- 3. Assistant -->
+  <rect x="40" y="336" width="380" height="140" rx="10" fill="#0b1a1f" stroke="#5eead4" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="60" y="362" font-family="Segoe UI, Arial" font-size="14" fill="#5eead4">ASSISTANT D'ENREGISTREMENT</text>
+  <text x="60" y="382" font-family="Segoe UI, Arial" font-size="11" fill="#94a3b8">créateur de systèmes — ce que nous venons d'ajouter</text>
+  <text x="60" y="408" font-family="Segoe UI, Arial" font-size="10.5" fill="#e2e8f0">1. propose (1 appel modèle) → vous validez</text>
+  <text x="60" y="426" font-family="Segoe UI, Arial" font-size="10.5" fill="#e2e8f0">2. puis il crée : le système + ses agents</text>
+  <text x="60" y="444" font-family="Segoe UI, Arial" font-size="10.5" fill="#e2e8f0">   + attributions + spec.md / soul.md</text>
+  <text x="60" y="462" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">journalisé assistant.create · écran /assistant</text>
+
+  <!-- 3 -> 4 : il fabrique un système -->
+  <line x1="420" y1="406" x2="466" y2="406" stroke="#5eead4" stroke-width="2" marker-end="url(#flTeal)"/>
+  <text x="422" y="394" font-family="Segoe UI, Arial" font-size="10.5" fill="#5eead4">fabrique</text>
+
+  <!-- 4. Systemes -->
+  <rect x="470" y="330" width="770" height="150" rx="10" fill="#0b1220" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="490" y="356" font-family="Segoe UI, Arial" font-size="14" fill="#e2e8f0">SYSTÈMES D'ORCHESTRATION (aucun codé en dur)</text>
+  <rect x="486" y="368" width="360" height="48" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="502" y="390" font-family="Segoe UI, Arial" font-size="12" fill="#e2e8f0">MARKETING 360 · 7 agents</text>
+  <text x="502" y="406" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">1 coordonnateur + 6 spécialistes</text>
+  <rect x="864" y="368" width="360" height="48" rx="8" fill="#111c33" stroke="#334155"/>
+  <text x="880" y="390" font-family="Segoe UI, Arial" font-size="12" fill="#e2e8f0">FIRST AGENTIC SYSTEM · 4 agents</text>
+  <text x="880" y="406" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">1 coordonnateur + 3 spécialistes</text>
+  <text x="490" y="440" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">chaque système garde son agent coordonnateur : CORE le coordonne, il ne le remplace jamais</text>
+  <text x="490" y="460" font-family="Segoe UI, Arial" font-size="10.5" fill="#5eead4">un système créé par l'assistant devient leur pair — même niveau, mêmes règles</text>
+
+  <!-- 4 -> 5 -->
+  <polyline points="855,480 855,502 640,502 640,514" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#fl)"/>
+
+  <!-- 5. Moteur d execution -->
+  <rect x="340" y="516" width="600" height="62" rx="10" fill="#0b1220" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="362" y="540" font-family="Segoe UI, Arial" font-size="14" fill="#e2e8f0">MOTEUR D'EXÉCUTION — capacité commune</text>
+  <text x="362" y="561" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">orchestrator_engine (multi-agents) · native_engine (agent + outils) · gate d'outils · approbations</text>
+  <line x1="640" y1="580" x2="640" y2="618" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#fl)"/>
+
+  <!-- 6. Ressources -->
+  <rect x="140" y="620" width="1000" height="86" rx="10" fill="#0b1220" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="160" y="644" font-family="Segoe UI, Arial" font-size="13" fill="#e2e8f0">RESSOURCES TRANSVERSES — mobilisées par la direction, les systèmes et l'utilisateur</text>
+  <text x="160" y="668" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">Fournisseur LLM (Gemini) · outils / mains : 56 dont 30 prêtes · compétences : 149 · mémoire documentaire (spec.md / soul.md)</text>
+  <text x="160" y="690" font-family="Segoe UI, Arial" font-size="10.5" fill="#94a3b8">le cadre spec / soul d'un système est lu à l'exécution : il contraint le plan, chaque agent et la synthèse finale</text>
+
+  <text x="40" y="750" font-family="Segoe UI, Arial" font-size="11.5" fill="#f59e0b">À retenir : l'assistant n'est pas un système et il n'exécute rien. C'est un organe de la direction qui FABRIQUE les systèmes.</text>
+  <text x="40" y="772" font-family="Segoe UI, Arial" font-size="11" fill="#64748b">Position : sous « API &amp; registres » (ce qu'il écrit) — sa sortie apparaît à l'étage des systèmes, au même rang que MARKETING 360 et FIRST AGENTIC SYSTEM.</text>
+</svg>
