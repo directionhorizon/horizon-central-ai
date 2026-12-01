@@ -17,7 +17,9 @@ Règles :
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
+import unicodedata
 from typing import Any
 
 from . import llm
@@ -579,3 +581,486 @@ def create_from_proposition(
         )
 
     return {"systeme": created, "agents": created_agents, "documents": documents}
+
+
+# --------------------------------------------------------------------------- #
+# Agrandir ou corriger un système EXISTANT (mêmes règles, même journal)
+# --------------------------------------------------------------------------- #
+
+MAX_AGENTS_TOTAL = 12
+
+
+class AgentError(AssistantError):
+    """Ajout d'agent refusé : motif lisible, aucune écriture partielle."""
+
+
+class UpdateError(AssistantError):
+    """Modification de système refusée : motif lisible, aucune écriture."""
+
+
+def system_row(db: sqlite3.Connection, system_id: str) -> dict[str, Any]:
+    row = db.execute(
+        "SELECT id,name,kind,description,version,status,config_json AS config "
+        "FROM orchestrators WHERE id=?",
+        (system_id,),
+    ).fetchone()
+    if row is None:
+        raise AgentError(f"Système inconnu : {system_id}.")
+    return dict(row)
+
+
+def _system_config(row: dict[str, Any]) -> dict[str, Any]:
+    raw = row.get("config")
+    if isinstance(raw, dict):
+        return dict(raw)
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except (ValueError, json.JSONDecodeError):
+            return {}
+        return dict(parsed) if isinstance(parsed, dict) else {}
+    return {}
+
+
+def list_system_agents(db: sqlite3.Connection, system_id: str) -> list[dict[str, Any]]:
+    return [
+        dict(row)
+        for row in db.execute(
+            "SELECT id,name,role,status,description FROM agents "
+            "WHERE orchestrator_id=? ORDER BY created_at",
+            (system_id,),
+        ).fetchall()
+    ]
+
+
+def _keywords(text: str) -> list[str]:
+    """Mots significatifs d'une intention (accents retirés, bruit ignoré)."""
+    cleaned = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode()
+    stop = {
+        "agent", "pour", "avec", "dans", "une", "des", "les", "qui", "que", "sur",
+        "the", "and", "for", "with", "ajoute", "ajouter", "nouveau", "nouvelle",
+        "systeme", "system", "specialiste", "role", "mission",
+    }
+    words = [word for word in re.findall(r"[a-z0-9]+", cleaned.lower()) if len(word) > 3]
+    return [word for word in words if word not in stop]
+
+
+def propose_agent(
+    db: sqlite3.Connection, *, system_id: str, intention: str
+) -> dict[str, Any]:
+    """Proposition d'agent, **sans appel de modèle** : suggestion depuis le catalogue réel.
+
+    Le rôle, le nom et les compétences sont déduits de l'intention par recoupement
+    avec le catalogue existant. Aucune main (outil) n'est proposée d'office : donner
+    un outil est une décision, pas une déduction.
+    """
+    system = system_row(db, system_id)
+    skills, _tools = _catalog(db)
+    existing = list_system_agents(db, system_id)
+    has_coordinator = any(
+        str(agent.get("role")) == "orchestrator" for agent in existing
+    )
+    words = _keywords(intention)
+    intent_text = " ".join(words)
+
+    wants_coordinator = any(
+        marker in intent_text for marker in ("coordin", "orchestr", "pilote", "direction")
+    )
+    role = "specialist"
+    if wants_coordinator and not has_coordinator:
+        role = "orchestrator"
+
+    name_words = [word for word in words if word not in ("coordin", "orchestr", "pilote")][:3]
+    name = " ".join(name_words).strip().title() or "Nouvel agent"
+
+    scored: list[tuple[int, str]] = []
+    for skill_id, skill in skills.items():
+        haystack = " ".join(
+            [
+                str(skill.get("name") or ""),
+                str(skill.get("category") or ""),
+                str(skill.get("description") or ""),
+            ]
+        ).lower()
+        score = sum(1 for word in words if word in haystack)
+        if score:
+            scored.append((score, skill_id))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    suggested = [skill_id for _score, skill_id in scored[:5]]
+
+    avertissements: list[str] = []
+    lacunes: list[str] = []
+    if has_coordinator and wants_coordinator:
+        avertissements.append(
+            f"« {system['name']} » a déjà un agent coordinateur : "
+            "le nouvel agent sera un spécialiste."
+        )
+    if not has_coordinator:
+        avertissements.append(
+            "Ce système n'a aucun coordinateur actif : il ne pourra pas exécuter de "
+            "mission tant qu'il n'en a pas un."
+        )
+    if not suggested:
+        lacunes.append(
+            "Aucune compétence du catalogue ne correspond à cette intention : "
+            "attachez-les explicitement, sinon l'agent n'aura aucune compétence."
+        )
+    if len(existing) >= MAX_AGENTS_TOTAL:
+        avertissements.append(
+            f"Ce système atteint la limite de {MAX_AGENTS_TOTAL} agents : "
+            "l'ajout sera refusé."
+        )
+
+    return {
+        "agent": {
+            "name": name[:160],
+            "role": role,
+            "description_fr": str(intention or "").strip()[:4000],
+            "spec": "",
+            "competences": suggested,
+            "outils": [],
+        },
+        "systeme": {"id": system["id"], "name": system["name"], "status": system["status"]},
+        "agents_existants": len(existing),
+        "lacunes": lacunes,
+        "avertissements": avertissements,
+        "ecriture": "aucune",
+    }
+
+
+def _agent_draft(
+    raw: dict[str, Any], skills: dict[str, dict], tools: dict[str, dict]
+) -> dict[str, Any]:
+    """Ramène une fiche agent au format exact attendu, **sans rien inventer**."""
+    if not isinstance(raw, dict):
+        raise AgentError("Fiche agent illisible.")
+    name = str(raw.get("name") or "").strip()
+    if not name:
+        raise AgentError("L'agent doit avoir un nom.")
+    role = str(raw.get("role") or "specialist").strip().lower()
+    if role not in ("orchestrator", "specialist"):
+        raise AgentError(f"Rôle invalide : {role}.")
+    description = str(raw.get("description_fr") or raw.get("description") or "").strip()[:4000]
+    spec = str(raw.get("spec") or "").strip()[:8000]
+    spec_en = str(raw.get("spec_en") or "").strip()[:8000]
+    if spec_en:
+        spec = f"{spec}\n\n---\n\n{spec_en}" if spec else spec_en
+
+    invalid: list[str] = []
+    granted_skills: list[str] = []
+    for skill_id in raw.get("competences") or []:
+        key = str(skill_id).strip()
+        if key in skills:
+            granted_skills.append(key)
+        else:
+            invalid.append(f"compétence {key}")
+    granted_tools: list[str] = []
+    for tool_id in raw.get("outils") or []:
+        key = str(tool_id).strip()
+        tool = tools.get(key)
+        if tool is None:
+            invalid.append(f"outil {key}")
+            continue
+        if str(tool.get("risk") or "").lower() == "high" and role == "specialist":
+            invalid.append(f"outil à risque élevé interdit à un spécialiste : {key}")
+            continue
+        granted_tools.append(key)
+    if invalid:
+        raise AgentError(
+            "Ajout refusé — identifiants non valides : " + "; ".join(invalid[:10])
+        )
+    return {
+        "name": name[:160],
+        "role": role,
+        "description": description,
+        "spec": spec[:8000],
+        "competences": granted_skills,
+        "outils": granted_tools,
+    }
+
+
+def add_agent(
+    db: sqlite3.Connection,
+    *,
+    system_id: str,
+    agent: dict[str, Any],
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Ajoute **un** agent à un système existant, avec les règles de la création.
+
+    - **classe A** (système inactif, aucune main à risque élevé) → appliqué, journalisé ;
+    - **classe B** (système actif, ou main à risque élevé) → **confirmation explicite**
+      obligatoire : sans elle, rien n'est écrit et la proposition est renvoyée.
+
+    Refuse au moindre doute : identifiant inconnu, nom déjà pris dans ce système,
+    second coordinateur, outil à risque élevé pour un spécialiste, limite atteinte.
+    """
+    system = system_row(db, system_id)
+    skills, tools = _catalog(db)
+    existing = list_system_agents(db, system_id)
+    if len(existing) >= MAX_AGENTS_TOTAL:
+        raise AgentError(f"Ce système atteint la limite de {MAX_AGENTS_TOTAL} agents.")
+    draft = _agent_draft(agent, skills, tools)
+    names = {str(item.get("name") or "").strip().lower() for item in existing}
+    if draft["name"].strip().lower() in names:
+        raise AgentError(f"Un agent nommé « {draft['name']} » existe déjà dans ce système.")
+    if draft["role"] == "orchestrator" and any(
+        str(item.get("role")) == "orchestrator" for item in existing
+    ):
+        raise AgentError(
+            "Ce système a déjà un coordinateur : un système garde un seul coordinateur."
+        )
+
+    active = str(system.get("status") or "") == "active"
+    high_risk = [
+        key for key in draft["outils"] if str(tools[key].get("risk") or "").lower() == "high"
+    ]
+    reasons: list[str] = []
+    if active:
+        reasons.append("le système est actif")
+    if high_risk:
+        reasons.append("une main à risque élevé est accordée")
+
+    context = {
+        "systeme": {
+            "id": system["id"],
+            "name": system["name"],
+            "status": system.get("status") or "",
+        },
+        "agents_existants": len(existing),
+        "classe": "B" if reasons else "A",
+        "motif": " et ".join(reasons),
+    }
+    if reasons and not confirm:
+        return {
+            "applied": False,
+            "requires_confirmation": True,
+            "agent": draft,
+            "ecriture": "aucune",
+            **context,
+        }
+
+    row = agents_repo.create_agent(
+        db,
+        {
+            "orchestrator_id": system_id,
+            "name": draft["name"],
+            "role": draft["role"],
+            "description": draft["description"],
+            "spec": draft["spec"],
+        },
+    )
+    for skill_id in draft["competences"]:
+        skills_repo.attach_agent_skill(db, row["id"], skill_id)
+    for tool_id in draft["outils"]:
+        tools_repo.attach(db, row["id"], tool_id)
+    return {
+        "applied": True,
+        "requires_confirmation": False,
+        "agent": {
+            "id": row["id"],
+            "name": row["name"],
+            "role": row["role"],
+            "competences": draft["competences"],
+            "outils": draft["outils"],
+        },
+        "ecriture": "agent créé + attributions",
+        **context,
+    }
+
+
+#: Bornes acceptées pour les plafonds d'un système (aucune valeur hors cadre).
+PLAFOND_BOUNDS = {"max_steps": (2, 12), "max_tool_calls": (0, 5), "max_tokens": (1000, 500000)}
+
+
+def _prepare_update(
+    db: sqlite3.Connection, system: dict[str, Any], modification: dict[str, Any]
+) -> dict[str, Any]:
+    """Calcule l'état « après » et la classe de risque. **Aucune écriture.**
+
+    Refuse (UpdateError) : nom vide ou déjà pris, statut invalide, activation sans
+    coordinateur actif, modification vide.
+    """
+    if not isinstance(modification, dict) or not modification:
+        raise UpdateError("Aucune modification fournie.")
+    before = {
+        "name": system.get("name") or "",
+        "description": system.get("description") or "",
+        "version": system.get("version") or "",
+        "status": system.get("status") or "",
+        "config": _system_config(system),
+    }
+    after = {**before, "config": dict(before["config"])}
+    champs: list[str] = []
+    avertissements: list[str] = []
+
+    if modification.get("name") is not None:
+        name = str(modification.get("name")).strip()
+        if not name:
+            raise UpdateError("Le nom ne peut pas être vide.")
+        if len(name) > 100:
+            raise UpdateError("Le nom du système est trop long (100 caractères maximum).")
+        taken = {
+            str(row["name"]).strip().lower()
+            for row in db.execute(
+                "SELECT name FROM orchestrators WHERE id<>?", (system["id"],)
+            ).fetchall()
+        }
+        if name.lower() in taken:
+            raise UpdateError(f"Un autre système s'appelle déjà « {name} ».")
+        if name != before["name"]:
+            champs.append("name")
+        after["name"] = name
+    if modification.get("description") is not None:
+        after["description"] = str(modification.get("description")).strip()[:4000]
+        if after["description"] != before["description"]:
+            champs.append("description")
+    if modification.get("version") is not None:
+        after["version"] = str(modification.get("version")).strip()[:20]
+        if after["version"] != before["version"]:
+            champs.append("version")
+
+    new_status: str | None = None
+    if modification.get("status") is not None:
+        new_status = str(modification.get("status")).strip().lower()
+        if new_status not in ("active", "inactive", "disabled"):
+            raise UpdateError("Statut invalide : utilisez active, inactive ou disabled.")
+        if new_status != before["status"]:
+            champs.append("status")
+        after["status"] = new_status
+
+    raw_config = modification.get("config")
+    if isinstance(raw_config, dict):
+        for key, (low, high) in PLAFOND_BOUNDS.items():
+            if raw_config.get(key) is None:
+                continue
+            value = _int(raw_config.get(key), int(before["config"].get(key) or low), low, high)
+            after["config"][key] = value
+            if value != before["config"].get(key):
+                champs.append(f"config.{key}")
+
+    if not champs:
+        raise UpdateError("Aucune modification utile : rien à changer.")
+
+    if new_status == "active" and before["status"] != "active":
+        agents = list_system_agents(db, system["id"])
+        coordinators = [
+            agent
+            for agent in agents
+            if str(agent.get("role")) == "orchestrator"
+            and str(agent.get("status") or "active") == "active"
+        ]
+        if not coordinators:
+            raise UpdateError(
+                "Activation refusée : ce système n'a aucun agent coordinateur actif."
+            )
+        avertissements.append(
+            "Activer ce système le rend éligible aux missions que HORIZON CORE route."
+        )
+    if before["status"] == "active" and new_status in ("inactive", "disabled"):
+        avertissements.append(
+            "Désactiver un système actif l'exclut immédiatement du routage de HORIZON CORE."
+        )
+
+    reasons: list[str] = []
+    if new_status == "active" and before["status"] != "active":
+        reasons.append("le système devient actif")
+    if before["status"] == "active" and any(item.startswith("config.") for item in champs):
+        reasons.append("les plafonds d'un système actif changent")
+    return {
+        "before": before,
+        "after": after,
+        "champs": champs,
+        "avertissements": avertissements,
+        "classe": "B" if reasons else "A",
+        "motif": " et ".join(reasons),
+    }
+
+
+def propose_update(
+    db: sqlite3.Connection, *, system_id: str, modification: dict[str, Any]
+) -> dict[str, Any]:
+    """Simulation d'une modification : état avant/après et classe de risque. Rien n'est écrit."""
+    system = system_row(db, system_id)
+    plan = _prepare_update(db, system, modification)
+    avertissements = list(plan["avertissements"])
+    if plan["classe"] == "B":
+        avertissements.append(
+            "Action de classe B : une confirmation explicite est exigée pour appliquer."
+        )
+    return {
+        "systeme": {
+            "id": system["id"],
+            "name": system["name"],
+            "status": system.get("status") or "",
+        },
+        "avant": plan["before"],
+        "apres": plan["after"],
+        "champs": plan["champs"],
+        "classe": plan["classe"],
+        "motif": plan["motif"],
+        "requires_confirmation": plan["classe"] == "B",
+        "avertissements": avertissements,
+        "ecriture": "aucune",
+    }
+
+
+def update_system(
+    db: sqlite3.Connection,
+    *,
+    system_id: str,
+    modification: dict[str, Any],
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Applique une modification de système (**journalisée par l'appelant**).
+
+    Classe A → appliquée directement. Classe B (activation, plafonds d'un système
+    actif) → refusée sans `confirm=True` : rien n'est écrit, la proposition revient.
+    """
+    system = system_row(db, system_id)
+    plan = _prepare_update(db, system, modification)
+    if plan["classe"] == "B" and not confirm:
+        return {
+            "applied": False,
+            "requires_confirmation": True,
+            "classe": "B",
+            "motif": plan["motif"],
+            "avant": plan["before"],
+            "apres": plan["after"],
+            "champs": plan["champs"],
+            "avertissements": plan["avertissements"],
+            "ecriture": "aucune",
+        }
+    updated = orchestrators_repo.update_orchestrator(
+        db,
+        system_id,
+        {
+            "name": plan["after"]["name"],
+            "description": plan["after"]["description"],
+            "version": plan["after"]["version"],
+            "status": plan["after"]["status"],
+            "config": plan["after"]["config"],
+        },
+    )
+    return {
+        "applied": True,
+        "requires_confirmation": False,
+        "classe": plan["classe"],
+        "motif": plan["motif"],
+        "avant": plan["before"],
+        "apres": plan["after"],
+        "champs": plan["champs"],
+        "avertissements": plan["avertissements"],
+        "systeme": {
+            "id": system_id,
+            "name": plan["after"]["name"],
+            "status": plan["after"]["status"],
+            "version": plan["after"]["version"],
+        },
+        "resultat": {
+            "name": (updated or {}).get("name"),
+            "status": (updated or {}).get("status"),
+        },
+        "ecriture": "système modifié",
+    }
+

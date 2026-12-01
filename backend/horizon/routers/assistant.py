@@ -1,11 +1,13 @@
-"""Routes de l'assistant d'enregistrement d'un système (proposition seule).
+"""Routes de l'assistant d'enregistrement.
 
-**Aucune écriture** : la route renvoie une proposition (fiche système + fiches
-agents + attachements + documents `spec`/`soul`), et rien n'est créé en base.
+- **proposition** : aucune écriture, la fiche (système ou agent) est renvoyée ;
+- **création** : écriture après validation humaine, journalisée ;
+- **modification** : classe A appliquée, classe B (activation, plafonds d'un système
+  actif) refusée sans `confirm: true`. Chaque refus est journalisé comme tel.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from .. import native_engine, system_assistant
@@ -99,4 +101,159 @@ def creer_systeme(payload: SystemCreationRequest, actor: str = Depends(require_a
                 f"{len(result['agents'])} agent(s) et {len(result['documents'])} document(s)."
             ),
         )
+    return result
+
+
+# --------------------------------------------------------------------------- #
+# Système EXISTANT : ajouter un agent, modifier la fiche
+# --------------------------------------------------------------------------- #
+
+
+class AgentPropositionRequest(BaseModel):
+    """Intention décrite par le dirigeant (« un analyste de données… »)."""
+
+    intention: str = Field(min_length=3, max_length=2000)
+
+
+class AgentAdditionRequest(BaseModel):
+    """Agent **validé** par un humain ; `confirm` lève les actions de classe B."""
+
+    agent: dict
+    confirm: bool = False
+
+
+class SystemUpdateRequest(BaseModel):
+    """Champs à modifier (`name`, `description`, `version`, `status`, `config`)."""
+
+    modification: dict
+    confirm: bool = False
+
+
+@router.post("/systemes/{system_id}/agents/proposition")
+def proposer_agent(
+    system_id: str, payload: AgentPropositionRequest, actor: str = Depends(require_admin)
+):
+    """Propose un agent pour un système existant. **Aucune écriture.**"""
+    with connect() as db:
+        try:
+            proposition = system_assistant.propose_agent(
+                db, system_id=system_id, intention=payload.intention
+            )
+        except system_assistant.AssistantError as error:
+            raise HTTPException(400, str(error)) from error
+        operations.log(
+            db,
+            actor=actor,
+            action="assistant.propose_agent",
+            target_type="agent",
+            target_id=system_id,
+            detail=(
+                f"Proposition d'agent pour « {proposition['systeme']['name']} » "
+                f"({len(proposition['agent']['competences'])} compétence(s) suggérée(s)) : "
+                "aucune écriture."
+            ),
+        )
+    return proposition
+
+
+@router.post("/systemes/{system_id}/agents")
+def ajouter_agent(
+    system_id: str,
+    payload: AgentAdditionRequest,
+    response: Response,
+    actor: str = Depends(require_admin),
+):
+    """Ajoute **un** agent à un système existant.
+
+    Classe A (système inactif, aucune main à risque élevé) : appliqué.
+    Classe B (système actif, ou main à risque élevé) : refusé sans `confirm: true`.
+    Refus (400) : identifiant inconnu, nom déjà pris, second coordinateur, limite.
+    """
+    with connect() as db:
+        try:
+            result = system_assistant.add_agent(
+                db, system_id=system_id, agent=payload.agent, confirm=payload.confirm
+            )
+        except system_assistant.AgentError as error:
+            raise HTTPException(400, str(error)) from error
+        applied = bool(result.get("applied"))
+        agent = result.get("agent") or {}
+        operations.log(
+            db,
+            actor=actor,
+            action="assistant.add_agent",
+            target_type="agent",
+            target_id=str(agent.get("id") or system_id),
+            result="success" if applied else "refused",
+            detail=(
+                f"Agent « {agent.get('name')} » ajouté à « {result['systeme']['name']} » "
+                f"(classe {result['classe']})."
+                if applied
+                else f"Confirmation requise ({result.get('motif')}) : aucune écriture."
+            ),
+        )
+        if not applied:
+            response.status_code = 200
+    return result
+
+
+@router.post("/systemes/{system_id}/modification/proposition")
+def proposer_modification(
+    system_id: str, payload: SystemUpdateRequest, actor: str = Depends(require_admin)
+):
+    """Simule une modification : état avant/après, classe de risque. **Aucune écriture.**"""
+    with connect() as db:
+        try:
+            simulation = system_assistant.propose_update(
+                db, system_id=system_id, modification=payload.modification
+            )
+        except system_assistant.AssistantError as error:
+            raise HTTPException(400, str(error)) from error
+        operations.log(
+            db,
+            actor=actor,
+            action="assistant.propose_update",
+            target_type="orchestrator",
+            target_id=system_id,
+            detail=(
+                f"Simulation sur « {simulation['systeme']['name']} » : "
+                f"{', '.join(simulation['champs'])} (classe {simulation['classe']}) — "
+                "aucune écriture."
+            ),
+        )
+    return simulation
+
+
+@router.patch("/systemes/{system_id}")
+def modifier_systeme(
+    system_id: str,
+    payload: SystemUpdateRequest,
+    response: Response,
+    actor: str = Depends(require_admin),
+):
+    """Applique une modification de système, journalisée (`assistant.update_system`)."""
+    with connect() as db:
+        try:
+            result = system_assistant.update_system(
+                db, system_id=system_id, modification=payload.modification, confirm=payload.confirm
+            )
+        except system_assistant.AssistantError as error:
+            raise HTTPException(400, str(error)) from error
+        applied = bool(result.get("applied"))
+        operations.log(
+            db,
+            actor=actor,
+            action="assistant.update_system",
+            target_type="orchestrator",
+            target_id=system_id,
+            result="success" if applied else "refused",
+            detail=(
+                f"« {result['systeme']['name']} » modifié : {', '.join(result['champs'])} "
+                f"(classe {result['classe']})."
+                if applied
+                else f"Confirmation requise ({result.get('motif')}) : aucune écriture."
+            ),
+        )
+        if not applied:
+            response.status_code = 200
     return result
