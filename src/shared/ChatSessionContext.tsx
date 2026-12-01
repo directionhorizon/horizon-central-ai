@@ -96,17 +96,14 @@ const clearLastSessionId = (): void => {
   }
 };
 
-const SESSION_ROUTE = /^\/(?:workbench|control|cockpit)\/([^/]+)\/?$/;
-const CONVERSATION_ROUTES = ['/workbench', '/control', '/cockpit'];
+const SESSION_ROUTE = /^\/workbench\/([^/]+)\/?$/;
+const CONVERSATION_ROUTES = ['/workbench'];
 
 const isConversationPath = (pathname: string): boolean =>
   CONVERSATION_ROUTES.some((base) => pathname === base || pathname === `${base}/`);
 
-const conversationBase = (pathname: string): string => {
-  if (pathname.startsWith('/control')) return '/control';
-  if (pathname.startsWith('/cockpit')) return '/cockpit';
-  return '/workbench';
-};
+/** Le dialogue vit dans un seul espace : le poste de travail. */
+const conversationBase = (_pathname: string): string => '/workbench';
 
 const ChatSessionContext = createContext<ChatSessionValue | null>(null);
 

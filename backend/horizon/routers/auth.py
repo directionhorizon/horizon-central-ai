@@ -18,6 +18,7 @@ Aucun secret n'est jamais renvoyé : ni mot de passe, ni clé, ni jeton Google.
 """
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
@@ -130,25 +131,37 @@ def auth_google(payload: GoogleLogin) -> dict[str, Any]:
 
 @router.post("/local")
 def auth_local(payload: LocalLogin, request: Request, response: Response) -> dict[str, Any]:
-    """Session locale sans Google — **réservée à la machine elle-même**.
+    """Session locale sans Google — **réservée à la machine elle-même** par défaut.
 
     Dès qu'un jeton administrateur ou un client Google est configuré, une demande
     venue d'ailleurs est refusée : sans ce garde-fou, cette route délivrerait une
     session valide à quiconque connaît l'adresse de l'instance.
-    Désactivable entièrement avec ``HORIZON_ALLOW_LOCAL_LOGIN=0``.
+
+    Ce comportement reste un **choix explicite** : `HORIZON_ALLOW_REMOTE_LOCAL_LOGIN=1`
+    l'autorise (instance volontairement ouverte, à vos risques). Désactivation
+    complète de la route avec ``HORIZON_ALLOW_LOCAL_LOGIN=0``.
     """
     if not local_login_enabled():
         raise HTTPException(
             status_code=403, detail="Connexion locale désactivée sur cette instance."
         )
-    if (auth_module.auth_enabled() or google_configured()) and not is_local_host(
-        _hostname(request)
+    remote_allowed = os.getenv("HORIZON_ALLOW_REMOTE_LOCAL_LOGIN", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if (
+        not remote_allowed
+        and (auth_module.auth_enabled() or google_configured())
+        and not is_local_host(_hostname(request))
     ):
         raise HTTPException(
             status_code=403,
             detail=(
                 "Connexion locale refusée depuis ce réseau : "
-                "déverrouillez cet appareil avec votre jeton."
+                "déverrouillez cet appareil avec votre jeton, ou activez "
+                "HORIZON_ALLOW_REMOTE_LOCAL_LOGIN=1 pour ouvrir l'instance."
             ),
         )
     session = issue_session_token("local-owner", subject="local", device=payload.device)

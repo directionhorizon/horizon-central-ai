@@ -1,13 +1,12 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Cpu, Network, Database, Bot, Activity, FolderKanban, Cloud, Gauge, Plug, Sparkles, Users, CreditCard, Factory } from 'lucide-react';
+import { LayoutDashboard, Cpu, Network, Database, Activity, FolderKanban, Cloud, Gauge, Plug, Sparkles, Users, CreditCard, Factory } from 'lucide-react';
 import { BackendUnavailable } from './components/BackendUnavailable';
 import { MainWorkbench } from './pages/main-workbench/MainWorkbench';
 import { ModelManagerLive } from './pages/model-manager/ModelManagerLive';
 import { OrchestratorRegistry } from './pages/orchestrator-registry/OrchestratorRegistry';
 import { Projects } from './pages/projects/Projects';
 import { KnowledgeMemoryLive } from './pages/knowledge-memory-hub/KnowledgeMemoryLive';
-import { AIControlCenter } from './pages/ai-control-center/AIControlCenter';
 import { SystemMonitorLive } from './pages/system-monitor/SystemMonitorLive';
 import { SyncCenter } from './pages/sync-center/SyncCenter';
 import { Integrations } from './pages/integrations/Integrations';
@@ -20,14 +19,14 @@ import { ProductionLines } from './pages/production-lines/ProductionLines';
 import { ChatSessionProvider, useChatSession } from './shared/ChatSessionContext';
 import { ConnectionsProvider } from './shared/ConnectionsContext';
 
-type PageId = 'production-lines' | 'cockpit' | 'workbench' | 'projects' | 'models' | 'orchestrators' | 'assistant' | 'agents' | 'integrations' | 'skills' | 'payments' | 'memory' | 'control' | 'monitor' | 'sync';
+type PageId = 'production-lines' | 'cockpit' | 'workbench' | 'projects' | 'models' | 'orchestrators' | 'assistant' | 'agents' | 'integrations' | 'skills' | 'payments' | 'memory' | 'monitor' | 'sync';
 /**
  * Navigation par espaces (étape 1) : 11 pages deviennent 4 espaces.
  *
  * - **Travailler** : Espace de travail + Poste de pilotage (deux vues du même objet).
  * - **Missions** : Projets & missions.
  * - **Capacités** : Orchestrateurs, Modèles, Connexions, Compétences (onglets).
- * - **Système** : Mémoire, Centre de contrôle, Supervision, Synchronisation (onglets).
+ * - **Système** : Mémoire, Lignes de production, Supervision, Synchronisation (onglets).
  *
  * Aucune adresse ne change : chaque page garde sa route et ses liens. Seule la
  * barre est regroupée, et les pages d'un même espace deviennent des onglets.
@@ -40,7 +39,7 @@ type PageId = 'production-lines' | 'cockpit' | 'workbench' | 'projects' | 'model
  */
 const pages = [
   { id: 'workbench' as const, path: '/workbench', label: 'Espace de travail', icon: LayoutDashboard },
-  { id: 'cockpit' as const, path: '/cockpit', label: 'Conversation', icon: Gauge },
+  { id: 'cockpit' as const, path: '/cockpit', label: 'Cockpit', icon: Gauge },
   { id: 'projects' as const, path: '/projects', label: 'Projets & missions', icon: FolderKanban },
   { id: 'orchestrators' as const, path: '/orchestrators', label: 'Orchestrateurs', icon: Network },
   {
@@ -55,10 +54,9 @@ const pages = [
   { id: 'skills' as const, path: '/skills', label: 'Compétences', icon: Sparkles },
   { id: 'payments' as const, path: '/payments', label: 'Paiements', icon: CreditCard },
   { id: 'memory' as const, path: '/memory', label: 'Mémoire & connaissance', icon: Database },
-  { id: 'control' as const, path: '/control', label: 'Centre de contrôle', icon: Bot },
+  { id: 'production-lines' as const, path: '/production-lines', label: 'Lignes de production', icon: Factory },
   { id: 'monitor' as const, path: '/monitor', label: 'Supervision', icon: Activity },
   { id: 'sync' as const, path: '/sync', label: 'Synchronisation', icon: Cloud },
-  { id: 'production-lines' as const, path: '/production-lines', label: 'Lignes de production', icon: Factory },
 ];
 
 type NavGroup = {
@@ -73,12 +71,13 @@ const groups: NavGroup[] = [
   { id: 'work', label: 'Travailler', icon: LayoutDashboard, pages: ['workbench', 'cockpit'] },
   { id: 'missions', label: 'Missions', icon: FolderKanban, pages: ['projects'] },
   { id: 'capabilities', label: 'Capacités', icon: Network, pages: ['orchestrators', 'assistant', 'agents', 'models', 'integrations', 'skills', 'payments'] },
-  { id: 'system', label: 'Système', icon: Activity, pages: ['memory', 'control', 'production-lines', 'monitor', 'sync'] },
+  { id: 'system', label: 'Système', icon: Activity, pages: ['memory', 'production-lines', 'monitor', 'sync'] },
 ];
 
 const pageById = (id: PageId) => pages.find((page) => page.id === id)!;
 
-const CONVERSATION_PAGE_IDS: PageId[] = ['cockpit', 'workbench', 'control'];
+/** Un seul espace de dialogue dans toute l'application : le poste de travail. */
+const CONVERSATION_PAGE_IDS: PageId[] = ['workbench'];
 
 const workspace = (id: PageId, node: ReactNode) => (
   <div className="hz-view" data-horizon-workspace={id}>{node}</div>
@@ -181,8 +180,6 @@ function AppShell() {
           <Route path="/skills" element={workspace('skills', <SkillsLibrary />)} />
         <Route path="/payments" element={workspace('payments', <Payments />)} />
           <Route path="/memory" element={workspace('memory', <KnowledgeMemoryLive />)} />
-          <Route path="/control" element={workspace('control', <AIControlCenter />)} />
-          <Route path="/control/:sessionId" element={workspace('control', <AIControlCenter />)} />
           <Route path="/monitor" element={workspace('monitor', <SystemMonitorLive />)} />
           <Route path="/sync" element={workspace('sync', <SyncCenter />)} />
           <Route path="*" element={<Navigate to="/workbench" replace />} />

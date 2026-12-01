@@ -7,16 +7,16 @@ import { useChatSession } from '../shared/ChatSessionContext';
 const bevel = (size: string): CSSProperties => ({ '--bevel': size } as CSSProperties);
 
 /**
- * HORIZON CORE — poste de pilotage central.
+ * HORIZON CORE — hub de commande central.
  *
  * Représentation « salle de contrôle » du hub de commande : cadre renforcé (coins
  * biseautés, rivets, liseré lumineux), télémétrie en temps réel, et l'axe de
  * dialogue avec le système. Le balayage lumineux n'apparaît **que** pendant une
  * opération réelle (`busy`), conformément à la règle de mouvement du projet.
  *
- * `composer` : le dialogue se tient **à un seul endroit** (le poste de pilotage).
- * En supervision, on l'omet et le hub renvoie vers ce poste au lieu de dupliquer
- * une zone de saisie.
+ * `composer` : le dialogue se tient **à un seul endroit** dans toute
+ * l'application (le poste de travail). En supervision, on l'omet et le hub
+ * renvoie vers ce poste au lieu de dupliquer une zone de saisie.
  */
 export interface CoreTelemetry {
   label: string;
@@ -115,7 +115,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
           <p className="hz-telemetry" style={{ margin: 0, color: 'var(--steel-muted)' }}>
             {composer
               ? 'Console prête — adressez une instruction au système.'
-              : 'Aucun échange récent. Le dialogue se tient au poste de pilotage.'}
+              : 'Aucun échange récent. Le dialogue se tient au poste de travail.'}
           </p>
         ) : (
           feed.map((message, index) => (
@@ -175,13 +175,13 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
           <button
             type="button"
             className="hz-btn hz-btn--primary"
-            onClick={() => navigate('/cockpit')}
+            onClick={() => navigate('/workbench')}
           >
             <Waypoints size={15} />
-            <span>Ouvrir le poste de pilotage</span>
+            <span>Ouvrir le poste de travail</span>
           </button>
           <span className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
-            Le dialogue avec le système se tient au poste de pilotage — ici, supervision.
+            Le dialogue avec le système se tient au poste de travail — ici, supervision.
           </span>
         </div>
       )}

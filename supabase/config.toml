@@ -1,0 +1,4 @@
+project_id = "ymqdmfsqtkmlmwffqskt"
+
+[functions.social-facebook]
+verify_jwt = false

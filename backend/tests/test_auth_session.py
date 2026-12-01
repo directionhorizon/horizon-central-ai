@@ -108,6 +108,24 @@ def test_connexion_locale_fermee_pour_un_hote_distant(client, verrouille):
     assert local.status_code == 200, local.text
 
 
+def test_instance_ouverte_uniquement_sur_votre_choix_explicite(client, verrouille, monkeypatch):
+    """Le garde-fou est pilotable : `HORIZON_ALLOW_REMOTE_LOCAL_LOGIN=1` l'ouvre.
+
+    Instance volontairement ouverte (aucun jeton, aucun Google à saisir) : c'est
+    un choix explicite, jamais un comportement par défaut.
+    """
+    with TestClient(_app(), base_url="https://horizon.exemple.test") as public:
+        assert public.post("/api/v1/auth/local", json={"device": "ferme"}).status_code == 403
+
+    monkeypatch.setenv("HORIZON_ALLOW_REMOTE_LOCAL_LOGIN", "1")
+    with TestClient(_app(), base_url="https://horizon.exemple.test") as ouvert:
+        reponse = ouvert.post("/api/v1/auth/local", json={"device": "ouvert"})
+        assert reponse.status_code == 200, reponse.text
+        assert reponse.json()["user"]["email"] == "local-owner"
+        # La session obtenue ouvre bien les opérations réservées.
+        assert ouvert.get("/api/v1/auth/devices").status_code == 200
+
+
 def _app():
     import app as app_module
 
