@@ -9,14 +9,17 @@ explicite est levée (`NativeEngineError`), jamais un résultat inventé.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from typing import Any
 
 from . import llm
+from . import tool_runtime
 from .repositories import agents as agents_repo
 from .repositories import llm as llm_repo
 from .repositories import skills as skills_repo
+from .repositories import tools as tools_repo
 
 
 class NativeEngineError(RuntimeError):
@@ -41,7 +44,9 @@ def _build_prompt(
     return "\n".join(lines)
 
 
-def _build_system_prompt(agent: dict[str, Any], skills: list[dict[str, Any]]) -> str:
+def _build_system_prompt(
+    agent: dict[str, Any], skills: list[dict[str, Any]], tool_block: str = ""
+) -> str:
     """Assemble le prompt système de l'agent en y injectant ses compétences.
 
     Les compétences rattachées au système d'orchestration sont héritées par tous
@@ -52,7 +57,7 @@ def _build_system_prompt(agent: dict[str, Any], skills: list[dict[str, Any]]) ->
         "Tu es un agent de HORIZON CENTRAL AI. Livre un résultat clair et vérifiable."
     )
     if not skills:
-        return base
+        return f"{base}\n\n{tool_block}".strip() if tool_block else base
     lines = [base, "", "Compétences disponibles pour cette mission :"]
     for skill in skills:
         name = str(skill.get("name") or "").strip()
@@ -69,7 +74,97 @@ def _build_system_prompt(agent: dict[str, Any], skills: list[dict[str, Any]]) ->
         "Mobilise ces compétences quand elles servent la mission ; ne les invente pas "
         "et ne prétends pas en utiliser une qui n'est pas listée."
     )
+    if tool_block:
+        lines.append("")
+        lines.append(tool_block)
     return "\n".join(lines)
+
+
+def _system_config(system: dict[str, Any]) -> dict[str, Any]:
+    """Lit la configuration d'un système (dict ou JSON), sans jamais lever."""
+    config = system.get("config")
+    if isinstance(config, dict):
+        return config
+    if isinstance(config, str) and config.strip():
+        try:
+            parsed = json.loads(config)
+            return parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            return {}
+    return {}
+
+
+def _max_tool_calls(system: dict[str, Any]) -> int:
+    """Plafond d'appels d'outils par étape (0 = boucle désactivée)."""
+    try:
+        value = int(_system_config(system).get("max_tool_calls") or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, min(value, 10))
+
+
+def _tool_block(tools: list[dict[str, Any]], max_calls: int) -> str:
+    """Consigne d'usage des mains réelles de l'agent (aucune invention possible)."""
+    if not max_calls or not tools:
+        return ""
+    lines = [
+        f"Outils réellement disponibles pour toi ({len(tools)}), au plus {max_calls} appel(s) :",
+    ]
+    for tool in tools:
+        lines.append(
+            f"- {tool['id']} | {tool.get('name')} | risque {tool.get('risk') or '?'} : "
+            f"{str(tool.get('description') or '')[:120]}"
+        )
+    lines.extend(
+        [
+            "",
+            "Pour utiliser un outil, réponds UNIQUEMENT par ce JSON :",
+            '{"tool_call": {"tool_id": "...", "params": {...}, "reason": "..."}}',
+            "Quand tu as terminé (ou si aucun outil n'est utile), réponds normalement en texte.",
+            "N'invente jamais un résultat d'outil ; si un outil est refusé, dis-le clairement.",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _parse_tool_call(text: str) -> dict[str, Any] | None:
+    """Extrait une demande d'outil d'une réponse JSON stricte (sinon None)."""
+    cleaned = (text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = "\n".join(
+            line for line in cleaned.splitlines() if not line.strip().startswith("```")
+        ).strip()
+    if not cleaned.startswith("{"):
+        return None
+    try:
+        payload = json.loads(cleaned)
+    except ValueError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    call = payload.get("tool_call")
+    if not isinstance(call, dict) or not str(call.get("tool_id") or "").strip():
+        return None
+    return call
+
+
+def _sum_usage(items: list[dict[str, Any]]) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    for item in items:
+        for key, value in (item or {}).items():
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)):
+                merged[key] = merged.get(key, 0) + value
+    return merged
+
+
+def _clip_tool_result(value: Any, limit: int = 1200) -> str:
+    try:
+        text = json.dumps(value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        text = str(value)
+    return text if len(text) <= limit else text[:limit] + "…(tronqué)"
 
 
 def choose_provider(db: sqlite3.Connection) -> dict[str, Any]:
@@ -96,6 +191,63 @@ def pick_agent(db: sqlite3.Connection, orchestrator_id: str) -> dict[str, Any]:
     raise NativeEngineError("Ce système d'orchestration n'a aucun agent actif pour exécuter la mission.")
 
 
+async def _execute_tool(
+    db: sqlite3.Connection,
+    agent: dict[str, Any],
+    tool_id: str,
+    params: dict[str, Any],
+    reason: str = "",
+) -> dict[str, Any]:
+    """Exécute une main pour le compte de l'agent : **toujours** via le gate central."""
+    tool = tools_repo.get_tool(db, tool_id)
+    if tool is None:
+        return {"tool_id": tool_id, "ok": False, "error": "Outil inconnu du registre."}
+    try:
+        result = await tool_runtime.run_tool(
+            db,
+            tool,
+            params or {},
+            agent_id=agent["id"],
+            actor=f"agent:{agent['id']}",
+            origin="mission",
+        )
+    except tool_runtime.ToolDenied as error:
+        return {
+            "tool_id": tool_id,
+            "ok": False,
+            "refused": True,
+            "code": getattr(error, "code", ""),
+            "error": str(error),
+            "reason": reason[:200],
+        }
+    except tool_runtime.ToolError as error:
+        return {"tool_id": tool_id, "ok": False, "error": str(error), "reason": reason[:200]}
+    return {
+        "tool_id": tool_id,
+        "ok": True,
+        "result": _clip_tool_result(result),
+        "reason": reason[:200],
+    }
+
+
+def _tool_outcome_message(tool_id: str, outcome: dict[str, Any]) -> str:
+    """Retourne à l'agent un compte rendu honnête (résultat, refus ou échec)."""
+    if outcome.get("ok"):
+        return (
+            f"Résultat de l'outil {tool_id} (exécuté réellement) :\n{outcome.get('result')}\n\n"
+            "Poursuis : soit une nouvelle demande d'outil (JSON), soit ta réponse finale en texte."
+        )
+    if outcome.get("refused"):
+        return (
+            f"L'outil {tool_id} a été REFUSÉ par la politique de sécurité : {outcome.get('error')}. "
+            "Ne prétends pas l'avoir utilisé. Adapte ta réponse ou termine."
+        )
+    return (
+        f"L'outil {tool_id} a échoué : {outcome.get('error')}. "
+        "Ne prétends pas l'avoir utilisé. Adapte ta réponse ou termine."
+    )
+
+
 async def run_mission(
     db: sqlite3.Connection,
     orchestrator: dict[str, Any],
@@ -103,7 +255,13 @@ async def run_mission(
     step: dict[str, Any] | None = None,
     agent_id: str | None = None,
 ) -> dict[str, Any]:
-    """Exécute une mission via l'agent coordinateur (ou un agent désigné)."""
+    """Exécute une mission via l'agent coordinateur (ou un agent désigné).
+
+    Si le système autorise des appels d'outils (`max_tool_calls` > 0), l'agent peut
+    demander une main réelle au fil de son raisonnement. Chaque appel passe par le
+    gate central (permissions, attributions, journal) ; un refus est renvoyé tel
+    quel à l'agent, qui ne peut donc pas prétendre avoir agi.
+    """
     if agent_id:
         agent = agents_repo.get_agent(db, agent_id)
         if agent is None:
@@ -112,27 +270,62 @@ async def run_mission(
         agent = pick_agent(db, orchestrator["id"])
     provider = choose_provider(db)
     skills = skills_repo.effective_skills(db, orchestrator["id"], agent["id"])
-    system_prompt = _build_system_prompt(agent, skills)
-    messages = [
+    max_calls = _max_tool_calls(orchestrator)
+    available = (
+        [tool for tool in tools_repo.list_for_agent(db, agent["id"]) if tool_runtime.is_executable(tool["id"])]
+        if max_calls
+        else []
+    )
+    system_prompt = _build_system_prompt(agent, skills, _tool_block(available, max_calls))
+    messages: list[dict[str, str]] = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": _build_prompt(agent, mission, step)},
     ]
-    try:
-        result = await llm.chat(provider, messages, temperature=0.2)
-    except llm.LLMError as error:
-        raise NativeEngineError(str(error)) from error
+
+    usages: list[dict[str, Any]] = []
+    tools_used: list[dict[str, Any]] = []
+    content = ""
+    last: dict[str, Any] = {}
+    for turn in range(max_calls + 1):
+        try:
+            last = await llm.chat(provider, messages, temperature=0.2)
+        except llm.LLMError as error:
+            raise NativeEngineError(str(error)) from error
+        usages.append(last.get("usage") or {})
+        content = last.get("content") or ""
+        call = _parse_tool_call(content) if turn < max_calls else None
+        if not call:
+            break
+        tool_id = str(call.get("tool_id") or "").strip()
+        outcome = await _execute_tool(
+            db, agent, tool_id, dict(call.get("params") or {}), str(call.get("reason") or "")
+        )
+        tools_used.append(
+            {
+                "tool_id": tool_id,
+                "ok": bool(outcome.get("ok")),
+                "refused": bool(outcome.get("refused")),
+                "code": outcome.get("code", ""),
+            }
+        )
+        messages.append({"role": "assistant", "content": content})
+        messages.append({"role": "user", "content": _tool_outcome_message(tool_id, outcome)})
+
     return {
         "run_id": f"native-{uuid.uuid4()}",
         "agent_id": agent["id"],
         "agent_name": agent["name"],
-        "provider_id": result.get("provider_id"),
-        "model": result.get("model"),
-        "output": result.get("content", ""),
-        "usage": result.get("usage") or {},
+        "provider_id": last.get("provider_id"),
+        "model": last.get("model"),
+        "output": content,
+        "usage": _sum_usage(usages),
         "runtime": {
             "engine": "horizon-native",
             "agent": agent["name"],
-            "provider": result.get("provider_name"),
-            "model": result.get("model"),
+            "provider": last.get("provider_name"),
+            "model": last.get("model"),
+            "tools_max": max_calls,
+            "tools_available": len(available),
+            "tools": tools_used,
         },
     }

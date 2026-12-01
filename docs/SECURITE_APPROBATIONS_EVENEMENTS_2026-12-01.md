@@ -82,11 +82,26 @@ par étape + consolidation. La planification était auparavant **hors comptage**
 | Mission réelle en production | `b3c6fe17` : `completed`, **5 étapes / 5 agents**, 6 exécutions, **12 événements** réels |
 | CI | workflow `Tests` ajouté (pytest + compilation) |
 
-## 7. Ce qui reste à faire
+## 7. Boucle d'appel d'outils (cœur de la v1)
 
-1. **Boucle d'appel d'outils pendant une mission** : aujourd'hui les agents
-   raisonnent, mais n'invoquent pas encore eux-mêmes les outils au fil des étapes.
-2. Statut de mission dédié « plafond atteint » (migration à décider).
-3. Reprise assistée après plafond ou approbation refusée.
-4. Notification de la direction (push) : HORIZON CORE **lit** les événements, il n'est
-   pas encore notifié automatiquement.
+Un agent peut désormais **utiliser réellement** les outils qui lui sont attribués,
+au fil de son étape :
+
+- activation **par système** : `max_tool_calls` (0 = désactivé, plafond 10) ;
+- les outils proposés à l'agent sont **uniquement** ceux qui lui sont attribués **et**
+  réellement branchés (aucun outil fantôme) ;
+- chaque appel passe par le **contrôle de sécurité** (permissions, attributions, journal) ;
+- un **refus** est renvoyé **tel quel** à l'agent : il ne peut pas prétendre avoir agi ;
+- la consommation est **cumulée** sur tous les tours de la boucle.
+
+Configuration type d'un système :
+
+```json
+{ "orchestration": "multi-agent", "max_steps": 5, "max_tool_calls": 3 }
+```
+
+## 8. Ce qui reste (après v1)
+
+1. Statut de mission dédié « plafond atteint » (migration à décider).
+2. Reprise assistée après un plafond ou une approbation refusée.
+3. Notification automatique de la direction (push des événements, aujourd'hui en lecture).
