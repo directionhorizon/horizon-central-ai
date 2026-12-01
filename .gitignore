@@ -54,3 +54,6 @@ deploy_*.tgz
 
 # Sauvegardes locales de fonctions distantes (avant modification)
 backups/
+
+supabase/.temp/
+
