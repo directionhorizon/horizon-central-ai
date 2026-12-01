@@ -26,9 +26,10 @@ interface BackendErrorBody {
 }
 
 /**
- * Jeton administrateur (mode déploiement distant).
- * Saisi une seule fois via la boîte de dialogue affichée sur un 401,
- * puis conservé dans le stockage local du navigateur.
+ * Jeton administrateur : **dernier recours**, pour déverrouiller un nouvel appareil.
+ *
+ * Il est échangé une seule fois contre une session serveur (cookie HttpOnly),
+ * puis **effacé du navigateur** : ensuite, aucune saisie n'est plus demandée.
  */
 const TOKEN_STORAGE_KEY = 'horizon-local-ai:admin-token:v1';
 
@@ -40,16 +41,53 @@ const readToken = (): string => {
   }
 };
 
-const askToken = (): string => {
-  const value = window.prompt('Jeton administrateur HORIZON :')?.trim() ?? '';
-  if (value) {
-    try {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, value);
-    } catch {
-      /* stockage indisponible : le jeton reste valable pour la session */
-    }
+const forgetToken = (): void => {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    /* stockage indisponible : rien à effacer */
   }
+};
+
+const askToken = (): string => {
+  const value = window.prompt('Déverrouillage de cet appareil — jeton HORIZON :')?.trim() ?? '';
   return value;
+};
+
+/**
+ * Déverrouille l'appareil : échange le jeton (s'il existe) contre une session.
+ * Appelé une seule fois par chargement de page, et seulement si l'API répond 401.
+ */
+const unlock = async (token: string): Promise<boolean> => {
+  try {
+    const response = await fetch(buildUrl('/api/v1/auth/session'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        device: (navigator.userAgent || '').slice(0, 120),
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+
+let unlockAttempt: Promise<boolean> | null = null;
+
+const ensureUnlocked = (): Promise<boolean> => {
+  if (!unlockAttempt) {
+    unlockAttempt = (async () => {
+      const legacy = readToken();
+      const ok = await unlock(legacy);
+      // Migration : une fois la session obtenue, plus aucun secret ne reste ici.
+      if (ok && legacy) forgetToken();
+      return ok;
+    })();
+  }
+  return unlockAttempt;
 };
 
 const buildUrl = (path: string): string => {
@@ -112,6 +150,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     const send = (token: string) =>
       fetch(buildUrl(path), {
         method,
+        credentials: 'same-origin',
         signal: controller.signal,
         headers: {
           Accept: 'application/json',
@@ -122,11 +161,24 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
 
-    let response = await send(readToken());
+    let response = await send('');
 
     if (response.status === 401) {
-      const token = askToken();
-      if (token) response = await send(token);
+      // 1. Session silencieuse : le cookie de cet appareil, ou la migration du
+      //    jeton encore stocké (échangé puis effacé).
+      if (await ensureUnlocked()) {
+        response = await send('');
+      }
+      // 2. Dernier recours : un jeton saisi une seule fois, échangé, jamais conservé.
+      if (response.status === 401) {
+        const token = askToken();
+        if (token && (await unlock(token))) {
+          unlockAttempt = Promise.resolve(true);
+          response = await send('');
+        } else if (token) {
+          response = await send(token);
+        }
+      }
     }
 
     const payload = await readBody(response);
