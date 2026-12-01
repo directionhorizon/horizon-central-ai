@@ -29,6 +29,7 @@ from horizon.routers import core as core_router
 from horizon.routers import (
     approvals,
     agents, assistant as assistant_router, auth as auth_router, diagnostics, documents,
+    legal,
     events as events_router, integrations, llm_models, mcp as mcp_router,
     mayela, missions, oauth as oauth_router, operations, orchestrators, payment_webhooks, payments,
     projects, skills, sync, system, tools,
@@ -210,6 +211,7 @@ for module in (
     diagnostics,
     core_router,
     events_router,
+    legal,
 ):
     app.include_router(module.router)
 
