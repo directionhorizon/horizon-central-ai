@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { AlertTriangle, Archive, CheckCircle2, Database, FileText, Loader2, Plus, RefreshCw, Search } from 'lucide-react';
 import { documentsApi } from '../../api/documents';
 import { projectsApi } from '../../api/projects';
@@ -88,15 +89,12 @@ export const KnowledgeMemoryLive = () => {
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto min-h-screen w-full max-w-[1500px] px-5 pb-12 pt-8 sm:px-8 lg:px-10">
-        <header className="mb-7 border-b border-[var(--border)] pb-6">
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-400">
-            <Database size={14} /> Mémoire centrale
-          </div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--foreground)]">Knowledge &amp; Memory</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-            Documents rattachés aux projets, stockés dans la base locale. Recherche par mots-clés, archivage logique, aucune suppression silencieuse.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="HORIZON CENTRAL AI · MÉMOIRE & CONNAISSANCE"
+          title="Mémoire &amp; connaissance"
+          subtitle="Les documents rattachés aux projets, stockés dans la base locale : recherche par mots-clés, archivage logique, aucune suppression silencieuse. Cette page est le seul titulaire des documents."
+          mark
+        />
 
         {error && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-4">

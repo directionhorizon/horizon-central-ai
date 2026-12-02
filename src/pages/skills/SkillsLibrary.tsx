@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import { GitBranch, Loader2, Plus, Search, Sparkles, Tag, X } from 'lucide-react';
 import { skillsApi, type CreateSkillInput } from '../../api/skills';
 import { orchestratorsApi } from '../../api/orchestrators';
@@ -189,15 +190,16 @@ export const SkillsLibrary = () => {
 
   return (
     <div className="mx-auto max-w-6xl p-6">
-      <header className="mb-6 flex flex-wrap items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-400/10 text-violet-200">
-          <Sparkles size={18} />
-        </span>
-        <div className="flex-1">
-          <h1 className="text-lg font-semibold text-[var(--foreground)]">Compétences</h1>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Catalogue central : filtre, puis clique sur « + » pour affecter une compétence à un système ou à un agent.
-          </p>
+      <header className="hz-page-head">
+        <img className="hz-page-head__mark" src="/logo-horizon.svg" alt="" width={44} height={44} aria-hidden="true" />
+        <div className="hz-page-head__id flex-1">
+          <div>
+            <p className="hz-eyebrow">HORIZON CENTRAL AI · COMPÉTENCES</p>
+            <h1 className="hz-title">Compétences</h1>
+            <p className="hz-subtitle">
+              Le catalogue central : filtre, puis affecte une compétence à un système ou à un agent. C’est ici, et seulement ici, qu’une compétence s’attribue.
+            </p>
+          </div>
         </div>
         <div className="flex gap-2">
           <button

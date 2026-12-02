@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { PageHeader } from '../../components/PageHeader';
 import {
   AlertTriangle,
   Check,
@@ -268,16 +269,12 @@ export const ModelManagerLive = () => {
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto min-h-screen w-full max-w-[1500px] px-5 pb-12 pt-8 sm:px-8 lg:px-10">
-        <header className="mb-7 border-b border-[var(--border)] pb-6">
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-400">
-            <Cpu size={14} /> Gestionnaire de modèles
-          </div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--foreground)]">Gestionnaire de modèles</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-            Fournisseurs LLM réels, vérifiés par un appel réseau. Les clés ne sont jamais stockées en base ni renvoyées au navigateur :
-            seule la variable d'environnement qui les contient est référencée.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="HORIZON CENTRAL AI · MODÈLES"
+          title="Gestionnaire de modèles"
+          subtitle="Fournisseurs LLM réels, vérifiés par un appel réseau. Les clés ne sont jamais stockées en base ni renvoyées au navigateur : seule la variable qui les contient est référencée. Cette page est le seul titulaire des modèles."
+          mark
+        />
 
         {error && (
           <div className="mb-5 flex items-start gap-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-4">
