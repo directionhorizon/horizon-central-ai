@@ -68,11 +68,20 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "client_id_env": "HORIZON_GOOGLE_CLIENT_ID",
         "client_secret_env": "HORIZON_GOOGLE_CLIENT_SECRET",
         "redirect_env": "HORIZON_GOOGLE_REDIRECT_URI",
-        # Défaut : envoi d'e-mail uniquement. Pour ouvrir les autres capacités,
-        # définir HORIZON_GOOGLE_SCOPES (scopes séparés par des espaces) — voir
-        # docs/CONNECTEURS_A_BRANCHER.md. Aucun nouveau client, aucune nouvelle
-        # URL de redirection.
-        "scope": "https://www.googleapis.com/auth/gmail.send",
+        # Défaut : le pack Google complet (Gmail + Drive + Sheets + Calendar +
+        # YouTube + Business Profile). Comme un élargissement REMPLACE le défaut
+        # (il ne le cumule pas), gmail.send est répété ci-dessous — sans quoi
+        # l'envoi d'e-mail cesserait de fonctionner (vérifié par test).
+        # HORIZON_GOOGLE_SCOPES reste prioritaire pour restreindre ou étendre,
+        # sans créer de nouveau client ni de nouvelle URL de redirection.
+        "scope": (
+            "https://www.googleapis.com/auth/gmail.send "
+            "https://www.googleapis.com/auth/drive.file "
+            "https://www.googleapis.com/auth/spreadsheets "
+            "https://www.googleapis.com/auth/calendar.events "
+            "https://www.googleapis.com/auth/youtube.readonly "
+            "https://www.googleapis.com/auth/business.manage"
+        ),
         "scope_env": "HORIZON_GOOGLE_SCOPES",
         "extra": {"access_type": "offline", "prompt": "consent"},
     },

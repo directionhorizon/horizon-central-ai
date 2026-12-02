@@ -9,10 +9,20 @@ from __future__ import annotations
 from horizon import oauth_connectors
 
 
-def test_scope_par_defaut_inchange(monkeypatch):
+def test_scope_par_defaut_est_le_pack_complet(monkeypatch):
+    """Le défaut du code ouvre le pack Google complet — et répète `gmail.send`.
+
+    Un élargissement remplace le défaut ; le défaut lui-même ouvre Gmail, Drive,
+    Sheets, Calendar, YouTube et Business Profile sans nouveau client.
+    """
     monkeypatch.delenv("HORIZON_GOOGLE_SCOPES", raising=False)
     scope = oauth_connectors.provider_scope(oauth_connectors.PROVIDERS["google"])
-    assert scope == "https://www.googleapis.com/auth/gmail.send"
+    assert "gmail.send" in scope
+    assert "drive.file" in scope
+    assert "spreadsheets" in scope
+    assert "calendar.events" in scope
+    assert "youtube.readonly" in scope
+    assert "business.manage" in scope
 
 
 def test_scope_elargi_par_variable_remplace_le_defaut(monkeypatch):
