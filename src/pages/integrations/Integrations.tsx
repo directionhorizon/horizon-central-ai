@@ -289,7 +289,7 @@ export function Integrations() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090c13] text-slate-100">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <PageHeader
         eyebrow="HORIZON CENTRAL AI · CONNEXIONS"
         title="Connexions et intégrations"
@@ -340,7 +340,7 @@ export function Integrations() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="hz-eyebrow">Connexion automatique (OAuth)</p>
-              <h2 className="mt-1 text-base font-semibold text-slate-100">Comptes (Gmail, réseaux sociaux)</h2>
+              <h2 className="mt-1 text-base font-semibold text-[var(--foreground)]">Comptes (Gmail, réseaux sociaux)</h2>
               <p className="hz-hint mt-1 max-w-3xl">
                 Aucun jeton à saisir : cliquez « Connecter », puis autorisez dans l’onglet qui s’ouvre.
                 Le jeton est récupéré et stocké localement, jamais affiché ni journalisé.
@@ -356,7 +356,7 @@ export function Integrations() {
           <div className="mt-3 flex flex-wrap gap-2">
             {Object.entries(oauthProviders).map(([key, provider]) => (
               <div key={key} className="hz-card flex flex-wrap items-center gap-2 p-3">
-                <span className="text-sm font-semibold text-slate-100">{provider.label}</span>
+                <span className="text-sm font-semibold text-[var(--foreground)]">{provider.label}</span>
                 <span className={provider.configured ? 'hz-badge hz-badge--ok' : 'hz-badge hz-badge--warn'}>
                   {provider.configured ? 'application configurée' : 'application à créer'}
                 </span>
@@ -380,7 +380,7 @@ export function Integrations() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="hz-eyebrow">Interface locale · sans backend</p>
-              <h2 className="mt-1 text-base font-semibold text-slate-100">Connexions outils déclarées ici</h2>
+              <h2 className="mt-1 text-base font-semibold text-[var(--foreground)]">Connexions outils déclarées ici</h2>
               <p className="hz-hint mt-1 max-w-3xl">
                 Fiches conservées dans ce navigateur, distinctes des connexions vérifiées par le moteur. Aucun appel réseau,
                 aucun test et aucune clé ne sont effectués ou stockés ici : indiquez seulement un nom de variable
@@ -403,7 +403,7 @@ export function Integrations() {
                 <article key={connection.id} className="hz-card p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-100">{connection.name}</p>
+                      <p className="text-sm font-semibold text-[var(--foreground)]">{connection.name}</p>
                       <p className="hz-hint mt-1 truncate">{connection.endpoint || 'aucun endpoint'}</p>
                       <p className="hz-hint mt-1">
                         catégorie : {connection.category || 'app'} · méthode : {connection.method || 'rest'}
@@ -445,15 +445,15 @@ export function Integrations() {
                 </article>
               ))}
               {toolConnections.length === 0 && (
-                <p className="hz-card p-6 text-center text-xs text-slate-500">
+                <p className="hz-card p-6 text-center text-xs text-[var(--muted-foreground)]">
                   Aucune connexion locale. Choisissez un outil prédéfini ou créez une fiche personnalisée.
                 </p>
               )}
             </div>
 
-            <form onSubmit={handleAddLocalTool} className="space-y-2 rounded-lg border border-white/[0.07] bg-black/20 p-4">
+            <form onSubmit={handleAddLocalTool} className="space-y-2 rounded-lg border border-[var(--border)] bg-black/20 p-4">
               <label className="block">
-                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">
+                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--muted-foreground)]">
                   Outil prédéfini
                 </span>
                 <select
@@ -495,7 +495,7 @@ export function Integrations() {
                 onChange={(event) => setToolEndpoint(event.target.value)}
               />
               <div className="relative">
-                <ShieldCheck size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                <ShieldCheck size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
                 <input
                   className="hz-input pl-8"
                   placeholder="Nom de la variable de clé (facultatif)"
@@ -581,16 +581,16 @@ export function Integrations() {
         {category === 'llm_provider' && (
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-100">
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">
                 Fournisseurs IA enregistrés ({llmProviders.length})
               </h2>
               <button type="button" className="hz-btn hz-btn--primary" onClick={() => navigate('/models')}>
                 Ouvrir l’espace Modèles <ExternalLink size={11} className="ml-1 inline" />
               </button>
             </div>
-            <p className="hz-card p-4 text-xs leading-5 text-slate-400">
+            <p className="hz-card p-4 text-xs leading-5 text-[var(--muted-foreground)]">
               Les fournisseurs IA ne sont pas des fiches de connexion : ils se créent, se testent et se
-              sélectionnent dans l’espace <strong className="text-slate-200">Modèles</strong>, seul titulaire de ce
+              sélectionnent dans l’espace <strong className="text-[var(--foreground)]">Modèles</strong>, seul titulaire de ce
               domaine. Ici, ils sont simplement comptés pour situer le contexte.
             </p>
           </section>
@@ -602,7 +602,7 @@ export function Integrations() {
             return (
               <article key={integration.id} className="hz-card p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-slate-100">{integration.name}</span>
+                  <span className="text-sm font-semibold text-[var(--foreground)]">{integration.name}</span>
                   <span className="hz-badge">{labels.categories.get(integration.category) ?? integration.category}</span>
                   <span className="hz-badge">{labels.methods.get(integration.method) ?? integration.method}</span>
                   <span className={`hz-badge ${STATUS_TONE[integration.status]}`}>{STATUS_TEXT[integration.status]}</span>
@@ -648,7 +648,7 @@ export function Integrations() {
             );
           })}
           {items.length === 0 && !loading && category !== 'llm_provider' && (
-            <p className="hz-card p-6 text-center text-xs text-slate-500">
+            <p className="hz-card p-6 text-center text-xs text-[var(--muted-foreground)]">
               Aucune connexion enregistrée. Créez une fiche pour centraliser un service.
             </p>
           )}

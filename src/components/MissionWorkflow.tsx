@@ -97,10 +97,10 @@ export function MissionWorkflow() {
 
   return (
     <section className="hz-panel p-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
         <div>
           <p className="hz-eyebrow">Orchestration</p>
-          <h2 className="mt-0.5 flex items-center gap-2 text-sm font-semibold text-slate-100">
+          <h2 className="mt-0.5 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
             <GitBranch size={14} className="text-cyan-300" /> Distribution des missions
           </h2>
         </div>
@@ -115,18 +115,18 @@ export function MissionWorkflow() {
         </p>
       ) : (
         <div className="grid gap-0 lg:grid-cols-[210px_minmax(0,1fr)_250px]">
-          <ul className="divide-y divide-white/5 border-b border-white/10 lg:border-b-0 lg:border-r">
+          <ul className="divide-y divide-[var(--border)] border-b border-[var(--border)] lg:border-b-0 lg:border-r">
             {missions.map((mission) => (
               <li key={mission.id}>
                 <button
                   type="button"
                   onClick={() => setSelectedId(mission.id)}
                   className={`flex w-full flex-col gap-1 px-3 py-2.5 text-left transition ${
-                    selectedId === mission.id ? 'bg-cyan-400/10 text-cyan-100' : 'text-slate-300 hover:bg-white/5'
+                    selectedId === mission.id ? 'bg-cyan-400/10 text-cyan-100' : 'text-[var(--foreground)] hover:bg-[var(--hover)]'
                   }`}
                 >
                   <span className="line-clamp-2 text-[12px] font-medium">{mission.title}</span>
-                  <span className="text-[10px] uppercase tracking-[.12em] text-slate-500">{mission.status}</span>
+                  <span className="text-[10px] uppercase tracking-[.12em] text-[var(--muted-foreground)]">{mission.status}</span>
                 </button>
               </li>
             ))}
@@ -165,18 +165,18 @@ export function MissionWorkflow() {
               </div>
             )}
           </div>
-          <aside className="border-t border-white/10 p-3 lg:border-t-0 lg:border-l">
+          <aside className="border-t border-[var(--border)] p-3 lg:border-t-0 lg:border-l">
             <p className="hz-eyebrow flex items-center gap-1.5"><Settings2 size={11} /> Configuration</p>
             {detail ? (
               <dl className="mt-2 space-y-1.5 text-[11px]">
-                <div className="flex justify-between gap-2"><dt className="text-slate-500">Statut</dt><dd className="text-slate-200">{detail.status}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-slate-500">Priorité</dt><dd className="text-slate-200">{detail.priority}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-slate-500">Orchestrateur</dt><dd className="truncate text-slate-200">{orchestratorName(detail.orchestrator_id)}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-slate-500">Étapes</dt><dd className="text-slate-200">{completed}/{steps.length}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[var(--muted-foreground)]">Statut</dt><dd className="text-[var(--foreground)]">{detail.status}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[var(--muted-foreground)]">Priorité</dt><dd className="text-[var(--foreground)]">{detail.priority}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[var(--muted-foreground)]">Orchestrateur</dt><dd className="truncate text-[var(--foreground)]">{orchestratorName(detail.orchestrator_id)}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[var(--muted-foreground)]">Étapes</dt><dd className="text-[var(--foreground)]">{completed}/{steps.length}</dd></div>
                 {detail.checkpoint_count !== undefined && (
-                  <div className="flex justify-between gap-2"><dt className="text-slate-500">Points de contrôle</dt><dd className="text-slate-200">{detail.checkpoint_count}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-[var(--muted-foreground)]">Points de contrôle</dt><dd className="text-[var(--foreground)]">{detail.checkpoint_count}</dd></div>
                 )}
-                <div className="flex justify-between gap-2"><dt className="text-slate-500">Mise à jour</dt><dd className="text-slate-300">{new Date(detail.updated_at).toLocaleString()}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[var(--muted-foreground)]">Mise à jour</dt><dd className="text-[var(--foreground)]">{new Date(detail.updated_at).toLocaleString()}</dd></div>
               </dl>
             ) : (
               <p className="hz-hint mt-2">Sélectionnez une mission.</p>
@@ -199,7 +199,7 @@ export function MissionWorkflow() {
       )}
 
       {detail && (
-        <div className="border-t border-white/10 p-3">
+        <div className="border-t border-[var(--border)] p-3">
           <ExecutionView
             missionId={detail.id}
             missionTitle={detail.title}

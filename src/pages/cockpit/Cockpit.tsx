@@ -186,7 +186,7 @@ export function Cockpit() {
   ], [activeOrchestrators.length, orchestrators.length, availableModels, providerCount, syncStatus, online]);
 
   return (
-    <div className="min-h-screen text-slate-100">
+    <div className="min-h-screen text-[var(--foreground)]">
       <header className="hz-headrail flex flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div>
           <p className="hz-eyebrow">HORIZON CENTRAL AI · SUPERVISION</p>
@@ -217,7 +217,7 @@ export function Cockpit() {
         tient à un seul endroit : le poste de travail.
       </p>
 
-      <div className="flex flex-wrap items-center gap-1.5 border-y border-white/10 px-5 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-y border-[var(--border)] px-5 py-2">
         {DRAWERS.map((item) => {
           const Icon = item.icon;
           return (
@@ -243,14 +243,14 @@ export function Cockpit() {
         <div className="hz-kpi hz-lift">
           <p className="hz-eyebrow flex items-center gap-1.5"><Boxes size={11} />Systèmes</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight">
-            {activeOrchestrators.length}<span className="text-sm text-slate-500">/{orchestrators.length}</span>
+            {activeOrchestrators.length}<span className="text-sm text-[var(--muted-foreground)]">/{orchestrators.length}</span>
           </p>
           <p className="hz-telemetry">orchestrateur(s) actif(s) sur les enregistrés</p>
         </div>
         <div className="hz-kpi hz-lift">
           <p className="hz-eyebrow flex items-center gap-1.5"><Activity size={11} />Missions</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight">
-            {running}<span className="text-sm text-slate-500">/{missions.length}</span>
+            {running}<span className="text-sm text-[var(--muted-foreground)]">/{missions.length}</span>
           </p>
           <p className="hz-telemetry">
             {activeProject ? activeProject.name : 'aucun projet actif'}
@@ -277,17 +277,17 @@ export function Cockpit() {
 
         <div className="space-y-3">
           <section className={panel}>
-            <p className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.14em] text-slate-500">
+            <p className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--muted-foreground)]">
               Ce qui demande une décision
             </p>
             {interventions.length === 0 ? (
-              <p className="px-3 pb-3 text-[11px] text-slate-400">
+              <p className="px-3 pb-3 text-[11px] text-[var(--muted-foreground)]">
                 Aucune action requise : tous les états mesurés sont nominaux.
               </p>
             ) : (
               <ul className="space-y-1.5 px-3 pb-3">
                 {interventions.map((item) => (
-                  <li key={item.id} className="flex items-start gap-2 text-[11px] leading-5 text-slate-300">
+                  <li key={item.id} className="flex items-start gap-2 text-[11px] leading-5 text-[var(--foreground)]">
                     <AlertTriangle
                       size={12}
                       className={`mt-0.5 shrink-0 ${item.id === 'backend' || item.id === 'conflicts' ? 'text-rose-300' : 'text-amber-300'}`}
@@ -310,15 +310,15 @@ export function Cockpit() {
 
           <section className={panel}>
             <div className="flex items-center justify-between px-3 py-2.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-slate-500">Activité récente</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--muted-foreground)]">Activité récente</p>
               <button type="button" className={chip} onClick={() => navigate('/projects')}>Projets &amp; missions</button>
             </div>
             {missions.length === 0 ? (
-              <p className="px-3 pb-3 text-[11px] text-slate-400">Aucune mission enregistrée sur le projet actif.</p>
+              <p className="px-3 pb-3 text-[11px] text-[var(--muted-foreground)]">Aucune mission enregistrée sur le projet actif.</p>
             ) : (
               <ul className="space-y-1 px-3 pb-3">
                 {missions.slice(0, 6).map((mission) => (
-                  <li key={mission.id} className="flex items-center gap-2 text-[11px] text-slate-300">
+                  <li key={mission.id} className="flex items-center gap-2 text-[11px] text-[var(--foreground)]">
                     <span className={MISSION_BADGE[mission.status] ?? 'hz-badge'}>{mission.status}</span>
                     <span className="truncate" title={mission.title}>{mission.title}</span>
                   </li>
@@ -328,10 +328,10 @@ export function Cockpit() {
           </section>
 
           <section className={panel}>
-            <p className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.14em] text-slate-500">
+            <p className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--muted-foreground)]">
               Chaînes de circulation
             </p>
-            <p className="px-3 pb-3 text-[11px] leading-5 text-slate-400">
+            <p className="px-3 pb-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
               La circulation réelle des instructions entre systèmes, agents et postes se lit sur la page
               dédiée.
             </p>
@@ -348,8 +348,8 @@ export function Cockpit() {
       {drawer && (
         <div className="hz-overlay fixed inset-0 z-[1500] flex justify-end bg-black/55" role="dialog" aria-modal="true">
           <button type="button" aria-label="Fermer" className="flex-1 cursor-default" onClick={() => setDrawer(null)} />
-          <div className="hz-drawer flex h-full w-full max-w-[min(1100px,92vw)] flex-col border-l border-white/10 bg-[#0A0B10]">
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="hz-drawer flex h-full w-full max-w-[min(1100px,92vw)] flex-col border-l border-[var(--border)] bg-[var(--background)]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-[.16em] text-cyan-300">
                 {DRAWERS.find((item) => item.id === drawer)?.label}
               </p>
@@ -362,18 +362,18 @@ export function Cockpit() {
                 <div className="p-5">
                   <ThemeControls />
                   <div className={`${panel} mt-5 p-4`}>
-                    <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-slate-500">
+                    <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--muted-foreground)]">
                       Moteur et stockage
                     </p>
-                    <ul className="mt-2 space-y-1 text-[11px] text-slate-400">
+                    <ul className="mt-2 space-y-1 text-[11px] text-[var(--muted-foreground)]">
                       <li>
-                        Moteur de commande : <span className="text-slate-200">{apiConfig.baseUrl}</span> — il peut
+                        Moteur de commande : <span className="text-[var(--foreground)]">{apiConfig.baseUrl}</span> — il peut
                         être <strong>local</strong> (cet ordinateur) ou <strong>distant</strong> ; l’adresse est
-                        définie par la variable <span className="text-slate-300">VITE_HORIZON_API_URL</span>.
+                        définie par la variable <span className="text-[var(--foreground)]">VITE_HORIZON_API_URL</span>.
                       </li>
                       <li>
                         Stockage de référence :{' '}
-                        <span className="text-slate-200">
+                        <span className="text-[var(--foreground)]">
                           {syncStatus?.primary_store === 'supabase' ? 'Supabase (distant)' : 'SQLite (local)'}
                         </span>
                         {syncStatus?.secondary_store === 'sqlite'
@@ -396,26 +396,26 @@ export function Cockpit() {
               {drawer === 'security' && (
                 <div className="space-y-4 p-5">
                   <section className={panel}>
-                    <p className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.14em] text-slate-500">
+                    <p className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--muted-foreground)]">
                       Authentification
                     </p>
-                    <ul className="space-y-1 px-3 pb-3 text-[11px] text-slate-400">
+                    <ul className="space-y-1 px-3 pb-3 text-[11px] text-[var(--muted-foreground)]">
                       <li>Mode : {systemStatus?.auth.mode ?? '—'}</li>
                       <li>Jeton administrateur : {systemStatus?.auth.auth_enabled ? 'activé' : 'non activé'}</li>
                       <li>Détails techniques : diagnostic protégé (espace Supervision).</li>
                     </ul>
-                    <p className="px-3 pb-3 text-[10px] text-slate-600">
+                    <p className="px-3 pb-3 text-[10px] text-[var(--muted-foreground)]">
                       Aucune saisie de jeton n’est proposée ici : l’interface ne transporte jamais de secret.
                     </p>
                   </section>
                   <section className={panel}>
                     <div className="flex items-center justify-between px-3 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-slate-500">
+                      <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--muted-foreground)]">
                         Journal des opérations
                       </p>
                       <button type="button" className={chip} onClick={() => navigate('/monitor')}>Supervision</button>
                     </div>
-                    <p className="px-3 pb-3 text-[11px] text-slate-400">
+                    <p className="px-3 pb-3 text-[11px] text-[var(--muted-foreground)]">
                       Toutes les opérations sensibles sont journalisées localement et consultables dans l’espace
                       Supervision. Aucune donnée sensible n’y est écrite.
                     </p>

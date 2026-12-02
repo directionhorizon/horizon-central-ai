@@ -79,7 +79,7 @@ export const AgentsToolsCatalog = () => {
   const connected = integrations.filter((item) => item.status === 'connected').length;
 
   return (
-    <div className="min-h-screen bg-[#0A0B10] text-slate-100">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-8 lg:px-10">
         <PageHeader
           eyebrow="HORIZON CENTRAL AI · AGENTS & OUTILS"
@@ -107,12 +107,12 @@ export const AgentsToolsCatalog = () => {
           <p className="hz-eyebrow">Lecture rapide</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             <p className="hz-hint">
-              <strong className="text-slate-200">{orchestrators.length}</strong> orchestrateur(s) —
-              <strong className="text-slate-200"> {available}</strong> vérifié(s) disponible(s)
+              <strong className="text-[var(--foreground)]">{orchestrators.length}</strong> orchestrateur(s) —
+              <strong className="text-[var(--foreground)]"> {available}</strong> vérifié(s) disponible(s)
             </p>
             <p className="hz-hint">
-              <strong className="text-slate-200">{integrations.length}</strong> connexion(s) —
-              <strong className="text-slate-200"> {connected}</strong> vérifiée(s) réellement
+              <strong className="text-[var(--foreground)]">{integrations.length}</strong> connexion(s) —
+              <strong className="text-[var(--foreground)]"> {connected}</strong> vérifiée(s) réellement
             </p>
             <p className="hz-hint">
               Aucun outil n’est exécuté depuis cette page : elle décrit, elle n’agit pas.
@@ -121,7 +121,7 @@ export const AgentsToolsCatalog = () => {
         </section>
 
         <section className="hz-panel mb-4 p-0">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <p className="hz-eyebrow">Orchestrateurs (agents) enregistrés</p>
             <button type="button" className="hz-btn hz-btn--ghost" onClick={() => navigate('/orchestrators')}>
               Ouvrir le registre <ExternalLink size={11} className="ml-1 inline" />
@@ -137,10 +137,10 @@ export const AgentsToolsCatalog = () => {
               apparaisse ici.
             </p>
           ) : (
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-[var(--border)]">
               {orchestrators.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="text-sm font-medium text-slate-100">{item.name}</span>
+                  <span className="text-sm font-medium text-[var(--foreground)]">{item.name}</span>
                   <span className="hz-badge">{item.kind}</span>
                   <span
                     className={
@@ -159,7 +159,7 @@ export const AgentsToolsCatalog = () => {
         </section>
 
         <section className="hz-panel mb-4 p-0">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <p className="hz-eyebrow">Agents et compétences</p>
             <span className="hz-hint">{agents.length} agent(s) actif(s)</span>
           </div>
@@ -170,13 +170,13 @@ export const AgentsToolsCatalog = () => {
           ) : agents.length === 0 ? (
             <p className="hz-hint p-4">Aucun agent actif enregistré.</p>
           ) : (
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-[var(--border)]">
               {agents.map((agent) => {
                 const attached = agentSkills[agent.id] ?? [];
                 return (
                   <li key={agent.id} className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-slate-100">{agent.name}</span>
+                      <span className="text-sm font-medium text-[var(--foreground)]">{agent.name}</span>
                       <span className="hz-badge">{agent.role}</span>
                       <span className="hz-hint">{agent.orchestrator_id}</span>
                     </div>
@@ -196,7 +196,7 @@ export const AgentsToolsCatalog = () => {
                       <button
                         type="button"
                         onClick={() => navigate('/skills')}
-                        className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-400/40 hover:text-cyan-100"
+                        className="rounded-lg border border-[var(--border)] bg-[var(--hover)] px-2 py-1 text-[11px] text-[var(--foreground)] hover:border-cyan-400/40 hover:text-cyan-100"
                       >
                         Attribuer depuis les compétences
                         <ExternalLink size={10} className="ml-1 inline" />
@@ -210,7 +210,7 @@ export const AgentsToolsCatalog = () => {
         </section>
 
         <section className="hz-panel p-0">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <p className="hz-eyebrow">Services et applications connectés</p>
             <button type="button" className="hz-btn hz-btn--ghost" onClick={() => navigate('/integrations')}>
               Ouvrir les connexions <ExternalLink size={11} className="ml-1 inline" />
@@ -226,10 +226,10 @@ export const AgentsToolsCatalog = () => {
               variable de clé suffit, la valeur reste côté moteur.
             </p>
           ) : (
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-[var(--border)]">
               {integrations.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="text-sm font-medium text-slate-100">{item.name}</span>
+                  <span className="text-sm font-medium text-[var(--foreground)]">{item.name}</span>
                   <span className="hz-badge">{item.category}</span>
                   <span className={item.status === 'connected' ? 'hz-badge hz-badge--ok' : 'hz-badge hz-badge--warn'}>
                     {INTEGRATION_LABEL[item.status] ?? item.status}

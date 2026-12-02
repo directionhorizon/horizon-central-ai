@@ -136,7 +136,7 @@ export function SystemAssistant() {
           type="button"
           onClick={propose}
           disabled={busy || domain.trim().length < 10}
-          className="inline-flex items-center gap-2 rounded bg-sky-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+          className="inline-flex items-center gap-2 rounded bg-sky-600 px-3 py-2 text-sm font-medium text-[var(--foreground)] disabled:opacity-40"
         >
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
           Proposer un système
@@ -305,7 +305,7 @@ export function SystemAssistant() {
               type="button"
               onClick={create}
               disabled={busy}
-              className="inline-flex items-center gap-2 rounded bg-emerald-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded bg-emerald-600 px-3 py-2 text-sm font-medium text-[var(--foreground)] disabled:opacity-40"
             >
               {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
               Créer ce système

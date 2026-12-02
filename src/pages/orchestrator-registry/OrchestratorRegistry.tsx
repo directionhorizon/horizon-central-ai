@@ -12,18 +12,18 @@ import { PageHeader } from '../../components/PageHeader';
 const healthStyle: Record<string, string> = {
   available: 'bg-emerald-400/10 text-emerald-300',
   degraded: 'bg-amber-400/10 text-amber-300',
-  unverified: 'bg-slate-500/10 text-slate-300',
+  unverified: 'bg-slate-500/10 text-[var(--foreground)]',
   unavailable: 'bg-rose-400/10 text-rose-300',
 };
 
 const statusStyle: Record<string, string> = {
   active: 'bg-cyan-400/10 text-cyan-300',
   inactive: 'bg-amber-400/10 text-amber-300',
-  disabled: 'bg-slate-500/10 text-slate-400',
+  disabled: 'bg-slate-500/10 text-[var(--muted-foreground)]',
 };
 
 const badge = (map: Record<string, string>, value: string) =>
-  `rounded-full px-2 py-0.5 text-[10px] font-medium ${map[value] ?? 'bg-white/5 text-slate-300'}`;
+  `rounded-full px-2 py-0.5 text-[10px] font-medium ${map[value] ?? 'bg-[var(--hover)] text-[var(--foreground)]'}`;
 
 /**
  * Libellés lisibles : les valeurs techniques du backend (active, unverified…)
@@ -168,7 +168,7 @@ export const OrchestratorRegistry = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0A0B10] text-slate-100">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto min-h-screen w-full max-w-[1500px]">
         <div className="mx-auto max-w-[1500px] px-8 py-8 lg:px-10">
           <PageHeader
@@ -196,44 +196,44 @@ export const OrchestratorRegistry = () => {
           )}
 
           <section className="mb-9 grid gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
               <Network size={18} className="text-cyan-300" />
               <p className="mt-3 text-2xl font-semibold">{stats.total}</p>
-              <p className="mt-1 text-xs text-slate-500">Orchestrateurs enregistrés</p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">Orchestrateurs enregistrés</p>
             </div>
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
               <ShieldCheck size={18} className="text-cyan-300" />
               <p className="mt-3 text-2xl font-semibold">{stats.active}</p>
-              <p className="mt-1 text-xs text-slate-500">Actifs</p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">Actifs</p>
             </div>
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
               <Wifi size={18} className="text-emerald-300" />
               <p className="mt-3 text-2xl font-semibold">{stats.verified}</p>
-              <p className="mt-1 text-xs text-slate-500">Vérifiés disponibles</p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">Vérifiés disponibles</p>
             </div>
           </section>
 
-          <section className="mb-9 overflow-hidden rounded-xl border border-white/[0.08] bg-[#12151e]/80">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] p-5">
+          <section className="mb-9 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] p-5">
               <div>
                 <h2 className="text-base font-semibold">Orchestrateurs</h2>
-                <p className="mt-1 text-xs text-slate-500">Enregistrer, vérifier, associer, désactiver</p>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">Enregistrer, vérifier, associer, désactiver</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <label className="relative">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Rechercher"
-                    className="h-9 w-52 rounded-lg border border-white/10 bg-white/[0.04] pl-9 pr-3 text-xs outline-none focus:border-cyan-400/50"
+                    className="h-9 w-52 rounded-lg border border-[var(--border)] bg-[var(--hover)] pl-9 pr-3 text-xs outline-none focus:border-cyan-400/50"
                   />
                 </label>
                 <select
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
                   aria-label="Filtrer par état"
-                  className="h-9 rounded-lg border border-white/10 bg-[#171a24] px-3 text-xs text-slate-300"
+                  className="h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs text-[var(--foreground)]"
                 >
                   {FILTER_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
@@ -242,7 +242,7 @@ export const OrchestratorRegistry = () => {
                 <button
                   type="button"
                   onClick={() => void refresh()}
-                  className="flex h-9 items-center gap-2 rounded-lg border border-white/10 px-3 text-xs text-slate-300 hover:bg-white/5"
+                  className="flex h-9 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-xs text-[var(--foreground)] hover:bg-[var(--hover)]"
                 >
                   <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Actualiser
                 </button>
@@ -256,12 +256,12 @@ export const OrchestratorRegistry = () => {
                     onClick={() => setExpanded(expanded === item.id ? '' : item.id)}
                     className="flex w-full flex-wrap items-center gap-4 text-left"
                   >
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-cyan-300">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--hover)] text-cyan-300">
                       {item.health_status === 'available' ? <Wifi size={20} /> : <WifiOff size={20} />}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-white">{item.name}</p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="text-sm font-semibold text-[var(--foreground)]">{item.name}</p>
+                      <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                         {item.kind} · {item.endpoint || 'aucun endpoint'} · {new Set((systemSkills[item.id] ?? []).flatMap((group) => group.skills.map((skill) => skill.id))).size} compétence(s)
                       </p>
                     </div>
@@ -274,7 +274,7 @@ export const OrchestratorRegistry = () => {
                   </button>
                   {expanded === item.id && (
                     <div className="ml-14 mt-4 space-y-4 rounded-lg bg-black/20 p-4">
-                      {item.description && <p className="text-xs leading-5 text-slate-300">{item.description}</p>}
+                      {item.description && <p className="text-xs leading-5 text-[var(--foreground)]">{item.description}</p>}
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -306,23 +306,23 @@ export const OrchestratorRegistry = () => {
                               'Orchestrateur désactivé (fiche conservée).',
                             )
                           }
-                          className="rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                          className="rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
                         >
                           Désactiver
                         </button>
                       </div>
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
                           Compétences du système — celles de ses agents
                         </p>
-                        <p className="mt-1 text-[10px] text-slate-600">
+                        <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                           Le système, c'est l'ensemble de ses agents : voici les compétences de chacun
                           (on les rattache dans « Agents &amp; outils »).
                         </p>
                         <div className="mt-2 space-y-2">
                           {(systemSkills[item.id] ?? []).map((group) => (
                             <div key={group.agent} className="flex flex-wrap items-center gap-2">
-                              <span className="min-w-[160px] text-[10px] font-medium text-slate-400">
+                              <span className="min-w-[160px] text-[10px] font-medium text-[var(--muted-foreground)]">
                                 {group.agent}
                               </span>
                               {group.skills.map((skill) => (
@@ -336,12 +336,12 @@ export const OrchestratorRegistry = () => {
                             </div>
                           ))}
                           {(systemSkills[item.id] ?? []).length === 0 && (
-                            <span className="text-[11px] text-slate-500">Aucun agent avec des compétences.</span>
+                            <span className="text-[11px] text-[var(--muted-foreground)]">Aucun agent avec des compétences.</span>
                           )}
                         </div>
                       </div>
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Projets associés</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Projets associés</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           {item.projects.map((project) => (
                             <span key={project.project_id} className="rounded-full bg-cyan-400/10 px-2.5 py-1 text-[10px] text-cyan-200">
@@ -349,7 +349,7 @@ export const OrchestratorRegistry = () => {
                             </span>
                           ))}
                           {item.projects.length === 0 && (
-                            <span className="text-[11px] text-slate-500">Aucun projet associé.</span>
+                            <span className="text-[11px] text-[var(--muted-foreground)]">Aucun projet associé.</span>
                           )}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-2">
@@ -358,7 +358,7 @@ export const OrchestratorRegistry = () => {
                             onChange={(event) =>
                               setLinkTarget((current) => ({ ...current, [item.id]: event.target.value }))
                             }
-                            className="h-8 rounded-md border border-white/10 bg-[#171a24] px-2 text-[11px] text-slate-300"
+                            className="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] text-[var(--foreground)]"
                           >
                             <option value="">Sélectionner un projet…</option>
                             {projects
@@ -384,26 +384,26 @@ export const OrchestratorRegistry = () => {
                                 'Projet associé.',
                               );
                             }}
-                            className="rounded-md border border-white/10 px-3 py-1 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                            className="rounded-md border border-[var(--border)] px-3 py-1 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
                           >
                             Associer
                           </button>
                         </div>
                       </div>
-                      <p className="text-[10px] text-slate-600">Dernière vérification : {item.last_checked_at ?? 'jamais'}</p>
+                      <p className="text-[10px] text-[var(--muted-foreground)]">Dernière vérification : {item.last_checked_at ?? 'jamais'}</p>
                     </div>
                   )}
                 </article>
               ))}
               {visible.length === 0 && (
-                <p className="p-10 text-center text-xs text-slate-500">
+                <p className="p-10 text-center text-xs text-[var(--muted-foreground)]">
                   {loading ? 'Chargement…' : 'Aucun orchestrateur ne correspond à ce filtre.'}
                 </p>
               )}
             </div>
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-[#12151e]/80 p-5">
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
               <Plus size={16} className="text-cyan-300" /> Enregistrer un orchestrateur
             </h2>
@@ -412,25 +412,25 @@ export const OrchestratorRegistry = () => {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Nom (obligatoire)"
-                className="h-9 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                className="h-9 rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
               />
               <input
                 value={kind}
                 onChange={(event) => setKind(event.target.value)}
                 placeholder="Type (local, cloud, mcp…)"
-                className="h-9 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                className="h-9 rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
               />
               <input
                 value={endpoint}
                 onChange={(event) => setEndpoint(event.target.value)}
                 placeholder="Endpoint HTTP (optionnel) — ex. http://127.0.0.1:9000"
-                className="h-9 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50 md:col-span-2"
+                className="h-9 rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50 md:col-span-2"
               />
               <input
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="Description (optionnelle)"
-                className="h-9 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50 md:col-span-2"
+                className="h-9 rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50 md:col-span-2"
               />
               <button
                 type="submit"

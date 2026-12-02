@@ -17,8 +17,8 @@ import { describeApiError } from '../../api/errors';
 import type { SyncConflict, SyncQueueItem, SyncStatus } from '../../api/entities';
 import { UpdateButton } from '../../components/UpdateButton';
 
-const card = 'rounded-xl border border-white/[0.08] bg-white/[0.02] p-5';
-const badge = 'rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-400';
+const card = 'rounded-xl border border-[var(--border)] bg-[var(--hover)] p-5';
+const badge = 'rounded-full bg-[var(--hover)] px-2 py-0.5 text-[10px] text-[var(--muted-foreground)]';
 
 export const SyncCenter = () => {
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -113,14 +113,14 @@ export const SyncCenter = () => {
   const configured = status?.provider_configured ?? false;
 
   return (
-    <div className="min-h-screen bg-[#090c13] text-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-6 py-5">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-5">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-cyan-300">
             HORIZON / LOCAL-FIRST
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">Synchronisation</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
             Les données locales restent disponibles hors ligne ; le cloud est optionnel.
           </p>
         </div>
@@ -139,7 +139,7 @@ export const SyncCenter = () => {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5"
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--foreground)] hover:bg-[var(--hover)]"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Actualiser
           </button>
@@ -163,36 +163,36 @@ export const SyncCenter = () => {
           <>
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>File d’attente</span>
               <ArrowUpFromLine size={16} className="text-cyan-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.pending ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Écritures locales à pousser</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Écritures locales à pousser</p>
           </div>
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>Déjà synchronisées</span>
               <Cloud size={16} className="text-emerald-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.synced ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Envoyées au service distant</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Envoyées au service distant</p>
           </div>
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>Échecs</span>
               <CloudOff size={16} className="text-amber-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.failed ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Réessai manuel possible</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Réessai manuel possible</p>
           </div>
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>Conflits ouverts</span>
               <AlertTriangle size={16} className="text-rose-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.conflicts ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Aucun écrasement silencieux</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Aucun écrasement silencieux</p>
           </div>
         </section>
 
@@ -205,54 +205,54 @@ export const SyncCenter = () => {
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>File d’attente</span>
               <ArrowUpFromLine size={16} className="text-cyan-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.pending ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Écritures locales à pousser</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Écritures locales à pousser</p>
           </div>
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>Déjà synchronisées</span>
               <Cloud size={16} className="text-emerald-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.synced ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Envoyées au service distant</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Envoyées au service distant</p>
           </div>
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>Échecs</span>
               <CloudOff size={16} className="text-amber-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.failed ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Réessai manuel possible</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Réessai manuel possible</p>
           </div>
           <div className={card}>
-            <div className="flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
               <span>Conflits ouverts</span>
               <AlertTriangle size={16} className="text-rose-300" />
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{status?.queue.conflicts ?? 0}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Aucun écrasement silencieux</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Aucun écrasement silencieux</p>
           </div>
         </section>
 
         <section className={`${card} flex flex-wrap items-center justify-between gap-4`}>
-          <div className="text-xs leading-6 text-slate-400">
-            <p className="flex items-center gap-2 text-slate-200">
+          <div className="text-xs leading-6 text-[var(--muted-foreground)]">
+            <p className="flex items-center gap-2 text-[var(--foreground)]">
               <HardDrive size={14} className="text-cyan-300" /> Stockage de référence :{' '}
               {status?.primary_store === 'supabase' ? 'Supabase (distant)' : 'SQLite (local)'}
               {status?.secondary_store === 'sqlite' ? ' · copie locale SQLite pour le hors-ligne' : ''}
             </p>
             <p>
               Synchronisation distante :{' '}
-              <span className="text-slate-200">{configured ? 'configurée' : 'non configurée'}</span>
+              <span className="text-[var(--foreground)]">{configured ? 'configurée' : 'non configurée'}</span>
               {configured
                 ? ' — un test réel est nécessaire avant de la déclarer opérationnelle.'
                 : ' — rien n’est perdu : les écritures sont conservées localement puis envoyées dès que Supabase est configuré.'}
             </p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-[var(--muted-foreground)]">
               Dernière synchronisation :{' '}
               {status?.last_sync_at ? new Date(status.last_sync_at).toLocaleString() : 'jamais'} · envoi
               automatique : {status?.worker_active ? 'actif' : 'inactif'}
@@ -272,7 +272,7 @@ export const SyncCenter = () => {
               type="button"
               disabled={busy !== null}
               onClick={() => void run('pull')}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
             >
               {busy === 'pull' ? <Loader2 size={14} className="animate-spin" /> : <ArrowDownToLine size={14} />}
               Récupérer le distant
@@ -281,7 +281,7 @@ export const SyncCenter = () => {
               type="button"
               disabled={busy !== null}
               onClick={() => void retryFailed()}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
             >
               {busy === 'retry' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
               Réessayer les échecs
@@ -295,33 +295,33 @@ export const SyncCenter = () => {
               <AlertTriangle size={16} className="text-rose-300" />
               <h2 className="text-sm font-semibold">Conflits de synchronisation ({conflicts.length})</h2>
             </div>
-            <p className="mt-2 text-[11px] leading-5 text-slate-500">
+            <p className="mt-2 text-[11px] leading-5 text-[var(--muted-foreground)]">
               Un conflit est consigné lorsque local et distant divergent. Rien n’est écrasé automatiquement :
               la résolution reste une décision humaine.
             </p>
             <div className="mt-4 max-h-[320px] space-y-2 overflow-y-auto pr-1">
               {conflicts.map((item) => (
-                <article key={item.id} className="rounded-lg bg-white/[0.025] p-3">
+                <article key={item.id} className="rounded-lg bg-[var(--hover)] p-3">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-medium text-slate-200">{item.entity}</span>
+                    <span className="font-medium text-[var(--foreground)]">{item.entity}</span>
                     <span className={badge}>{item.entity_id.slice(0, 8)}</span>
                     <span className="text-rose-300">non résolu</span>
                   </div>
-                  <p className="mt-1 text-[10px] text-slate-500">{item.reason}</p>
-                  <p className="mt-1 text-[10px] text-slate-600">
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">{item.reason}</p>
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                     local {item.local_updated_at ?? '—'} · distant {item.remote_updated_at ?? '—'}
                   </p>
                   <button
                     type="button"
                     onClick={() => void resolve(item.id)}
-                    className="mt-2 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-slate-300 hover:bg-white/5"
+                    className="mt-2 rounded-lg border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--foreground)] hover:bg-[var(--hover)]"
                   >
                     Marquer comme résolu
                   </button>
                 </article>
               ))}
               {conflicts.length === 0 && !loading && (
-                <p className="p-6 text-center text-xs text-slate-500">Aucun conflit ouvert.</p>
+                <p className="p-6 text-center text-xs text-[var(--muted-foreground)]">Aucun conflit ouvert.</p>
               )}
             </div>
           </section>
@@ -333,20 +333,20 @@ export const SyncCenter = () => {
             </div>
             <div className="mt-4 max-h-[320px] space-y-2 overflow-y-auto pr-1">
               {pending.map((item) => (
-                <article key={item.id} className="rounded-lg bg-white/[0.025] p-3">
+                <article key={item.id} className="rounded-lg bg-[var(--hover)] p-3">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-medium text-slate-200">{item.entity}</span>
+                    <span className="font-medium text-[var(--foreground)]">{item.entity}</span>
                     <span className={badge}>{item.operation}</span>
                     <span className="text-cyan-300">{item.status}</span>
-                    <span className="text-slate-500">{item.attempts} tentative(s)</span>
+                    <span className="text-[var(--muted-foreground)]">{item.attempts} tentative(s)</span>
                   </div>
-                  <p className="mt-1 text-[10px] text-slate-600">
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                     {item.entity_id.slice(0, 8)} · {item.created_at}
                   </p>
                 </article>
               ))}
               {pending.length === 0 && !loading && (
-                <p className="p-6 text-center text-xs text-slate-500">File vide : tout est synchronisé ou rien n’a été écrit.</p>
+                <p className="p-6 text-center text-xs text-[var(--muted-foreground)]">File vide : tout est synchronisé ou rien n’a été écrit.</p>
               )}
               {failed.length > 0 && (
                 <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/[0.05] p-3">
@@ -359,7 +359,7 @@ export const SyncCenter = () => {
           </section>
         </div>
 
-        <p className="flex items-center gap-2 text-[10px] text-slate-600">
+        <p className="flex items-center gap-2 text-[10px] text-[var(--muted-foreground)]">
           <ShieldCheck size={12} /> Vos données restent locales. Les détails techniques (chemins, sondes,
           variables attendues) sont réservés au diagnostic protégé.
         </p>

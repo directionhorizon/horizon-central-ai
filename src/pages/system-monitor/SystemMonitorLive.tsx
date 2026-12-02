@@ -58,7 +58,7 @@ export const SystemMonitorLive = () => {
     typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)} Go` : '—';
 
   return (
-    <div className="min-h-screen bg-[#090c13] text-slate-100">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <PageHeader
         eyebrow="HORIZON CENTRAL AI · MESURES & JOURNAL"
         title="Diagnostic du moteur"
@@ -76,41 +76,41 @@ export const SystemMonitorLive = () => {
             <p className="text-xs leading-5 text-rose-100">{error}</p>
           </div>
         )}
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-[var(--muted-foreground)]">
           Source : {metrics?.source ?? '—'} · dernière mesure {metrics?.measured_at ?? '—'} · rafraîchissement automatique toutes les 30 s
         </p>
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400"><span>CPU</span><Cpu size={16} className="text-cyan-300" /></div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]"><span>CPU</span><Cpu size={16} className="text-cyan-300" /></div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{loading ? '—' : pct(metrics?.cpu_percent)}</p>
-            <p className="mt-1 text-[11px] text-slate-600">Charge instantanée mesurée</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Charge instantanée mesurée</p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400"><span>Mémoire</span><MemoryStick size={16} className="text-emerald-300" /></div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]"><span>Mémoire</span><MemoryStick size={16} className="text-emerald-300" /></div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{loading ? '—' : pct(memoryUsedPercent)}</p>
-            <p className="mt-1 text-[11px] text-slate-600">
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
               {mb(metrics?.memory.available_mb)} libres / {mb(metrics?.memory.total_mb)}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400"><span>Disque C:</span><HardDrive size={16} className="text-amber-300" /></div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]"><span>Disque C:</span><HardDrive size={16} className="text-amber-300" /></div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">{loading ? '—' : pct(diskUsedPercent)}</p>
-            <p className="mt-1 text-[11px] text-slate-600">
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
               {gb(metrics?.disk.free_gb)} libres / {gb(metrics?.disk.total_gb)}
             </p>
           </div>
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
-            <div className="flex items-center justify-between text-xs text-slate-400"><span>Fournisseurs IA</span><CheckCircle2 size={16} className="text-cyan-300" /></div>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-4">
+            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]"><span>Fournisseurs IA</span><CheckCircle2 size={16} className="text-cyan-300" /></div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">
               {loading ? '—' : `${status?.llm.available_providers ?? 0}/${status?.llm.providers ?? 0}`}
             </p>
-            <p className="mt-1 text-[11px] text-slate-600">Vérifiés / enregistrés</p>
+            <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">Vérifiés / enregistrés</p>
           </div>
         </section>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <section className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-5">
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-5">
             <div className="flex items-center gap-2"><Database size={16} className="text-cyan-300" /><h2 className="text-sm font-semibold">État de la base locale</h2></div>
             <dl className="mt-4 space-y-2 text-xs">
               {[
@@ -120,41 +120,41 @@ export const SystemMonitorLive = () => {
                 ['Sessions', status?.counts.sessions],
                 ['Opérations journalisées', status?.counts.operations],
               ].map(([label, value]) => (
-                <div key={String(label)} className="flex items-center justify-between rounded-lg bg-white/[0.025] px-3 py-2">
-                  <dt className="text-slate-400">{label}</dt>
-                  <dd className="font-semibold tabular-nums text-slate-100">{loading ? '—' : String(value ?? 0)}</dd>
+                <div key={String(label)} className="flex items-center justify-between rounded-lg bg-[var(--hover)] px-3 py-2">
+                  <dt className="text-[var(--muted-foreground)]">{label}</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--foreground)]">{loading ? '—' : String(value ?? 0)}</dd>
                 </div>
               ))}
             </dl>
-            <div className="mt-4 rounded-lg border border-white/[0.07] p-3 text-[11px] leading-5 text-slate-500">
-              <p className="flex items-center gap-2 text-slate-300"><Server size={13} /> Authentification : {status?.auth.mode ?? '—'}</p>
+            <div className="mt-4 rounded-lg border border-[var(--border)] p-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
+              <p className="flex items-center gap-2 text-[var(--foreground)]"><Server size={13} /> Authentification : {status?.auth.mode ?? '—'}</p>
               <p className="mt-1">Fournisseurs IA : {status?.llm.status ?? '—'} ({status?.llm.available_providers ?? 0} vérifié(s))</p>
               <p className="mt-1">Généré le {status?.generated_at ?? '—'}</p>
             </div>
           </section>
 
-          <section className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-5">
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--hover)] p-5">
             <div className="flex items-center gap-2"><ListChecks size={16} className="text-cyan-300" /><h2 className="text-sm font-semibold">Journal des opérations ({operations.length})</h2></div>
             <div className="mt-4 max-h-[340px] space-y-2 overflow-y-auto pr-1">
               {operations.map((entry) => (
-                <article key={entry.id} className="rounded-lg bg-white/[0.025] p-3">
+                <article key={entry.id} className="rounded-lg bg-[var(--hover)] p-3">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-medium text-slate-200">{entry.action}</span>
-                    <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-400">{entry.target_type}</span>
+                    <span className="font-medium text-[var(--foreground)]">{entry.action}</span>
+                    <span className="rounded-full bg-[var(--hover)] px-2 py-0.5 text-[10px] text-[var(--muted-foreground)]">{entry.target_type}</span>
                     <span className={entry.result === 'success' ? 'text-emerald-300' : 'text-rose-300'}>{entry.result}</span>
                   </div>
-                  <p className="mt-1 text-[10px] text-slate-500">{entry.detail || '—'}</p>
-                  <p className="mt-1 text-[10px] text-slate-600">{entry.created_at} · {entry.actor}</p>
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">{entry.detail || '—'}</p>
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">{entry.created_at} · {entry.actor}</p>
                 </article>
               ))}
               {operations.length === 0 && !loading && (
-                <p className="p-6 text-center text-xs text-slate-500">Aucune opération journalisée.</p>
+                <p className="p-6 text-center text-xs text-[var(--muted-foreground)]">Aucune opération journalisée.</p>
               )}
             </div>
           </section>
         </div>
 
-        <p className="flex items-center gap-2 text-center text-[10px] text-slate-600">
+        <p className="flex items-center gap-2 text-center text-[10px] text-[var(--muted-foreground)]">
           <Activity size={12} /> Mesures issues de /api/v1/system/metrics, /system/status et /operations. Aucune valeur n'est simulée.
         </p>
       </div>

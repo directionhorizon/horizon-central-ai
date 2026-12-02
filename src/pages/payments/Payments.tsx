@@ -17,14 +17,14 @@ const statusStyle: Record<string, string> = {
   pending: 'bg-amber-400/10 text-amber-300',
   succeeded: 'bg-emerald-400/10 text-emerald-300',
   processing: 'bg-cyan-400/10 text-cyan-300',
-  canceled: 'bg-slate-500/10 text-slate-400',
+  canceled: 'bg-slate-500/10 text-[var(--muted-foreground)]',
   failed: 'bg-rose-400/10 text-rose-300',
   refunded: 'bg-violet-400/10 text-violet-300',
   partially_refunded: 'bg-violet-400/10 text-violet-300',
 };
 
 const badge = (value: string) =>
-  `rounded-full px-2 py-0.5 text-[10px] font-medium ${statusStyle[value] ?? 'bg-white/5 text-slate-300'}`;
+  `rounded-full px-2 py-0.5 text-[10px] font-medium ${statusStyle[value] ?? 'bg-[var(--hover)] text-[var(--foreground)]'}`;
 
 /** Devises sans décimale (FCFA, yen…) : le montant est déjà en unité entière. */
 const ZERO_DECIMAL = new Set(['xof', 'xaf', 'jpy', 'cdf', 'kmf', 'bif', 'mga']);
@@ -167,10 +167,10 @@ export const Payments = () => {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="hz-eyebrow">Paiements</p>
-          <h1 className="mt-1 flex items-center gap-2 text-lg font-semibold text-slate-100">
+          <h1 className="mt-1 flex items-center gap-2 text-lg font-semibold text-[var(--foreground)]">
             <CreditCard size={16} /> Paiements
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
             Création multi-fournisseurs (Stripe, PayPal, Mollie, MoneyFusion). La validation humaine est obligatoire.
           </p>
         </div>
@@ -207,23 +207,23 @@ export const Payments = () => {
       <section className="hz-panel p-4">
         <p className="hz-eyebrow">Créer un paiement</p>
         <form className="mt-3 grid gap-3 md:grid-cols-4" onSubmit={submit}>
-          <label className="text-xs text-slate-400">
+          <label className="text-xs text-[var(--muted-foreground)]">
             Montant ({ZERO_DECIMAL.has(currency) ? 'unité' : 'centimes'})
             <input
               type="number"
               min={1}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 focus:border-cyan-500/40 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] focus:border-cyan-500/40 focus:outline-none"
               required
             />
           </label>
-          <label className="text-xs text-slate-400">
+          <label className="text-xs text-[var(--muted-foreground)]">
             Devise
             <select
               value={currency}
               onChange={(event) => setCurrency(event.target.value)}
-              className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 focus:border-cyan-500/40 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] focus:border-cyan-500/40 focus:outline-none"
             >
               <option value="eur">EUR</option>
               <option value="usd">USD</option>
@@ -232,7 +232,7 @@ export const Payments = () => {
               <option value="xof">XOF (FCFA UEMOA)</option>
             </select>
           </label>
-          <label className="text-xs text-slate-400">
+          <label className="text-xs text-[var(--muted-foreground)]">
             Fournisseur
             <select
               value={provider}
@@ -245,7 +245,7 @@ export const Payments = () => {
                   setCurrency('xaf');
                 }
               }}
-              className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 focus:border-cyan-500/40 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] focus:border-cyan-500/40 focus:outline-none"
             >
               <option value="">
                 Par défaut ({providers.find((item) => item.default)?.label ?? 'Stripe'})
@@ -257,38 +257,38 @@ export const Payments = () => {
               ))}
             </select>
           </label>
-          <label className="text-xs text-slate-400">
+          <label className="text-xs text-[var(--muted-foreground)]">
             Mode
             <select
               value={mode}
               onChange={(event) => setMode(event.target.value as 'intent' | 'checkout')}
-              className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 focus:border-cyan-500/40 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] focus:border-cyan-500/40 focus:outline-none"
             >
               <option value="checkout">Checkout (lien hébergé)</option>
               <option value="intent">PaymentIntent (direct)</option>
             </select>
           </label>
-          <label className="text-xs text-slate-400 md:col-span-2">
+          <label className="text-xs text-[var(--muted-foreground)] md:col-span-2">
             Client (identifiant, facultatif)
             <input
               type="text"
               value={customer}
               onChange={(event) => setCustomer(event.target.value)}
               placeholder="cus_… ou adresse e-mail"
-              className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/40 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-cyan-500/40 focus:outline-none"
             />
           </label>
-          <label className="text-xs text-slate-400 md:col-span-2">
+          <label className="text-xs text-[var(--muted-foreground)] md:col-span-2">
             Référence (facultatif)
             <input
               type="text"
               value={detail}
               onChange={(event) => setDetail(event.target.value)}
               placeholder="Ex. Commande #123"
-              className="mt-1 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/40 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-cyan-500/40 focus:outline-none"
             />
           </label>
-          <label className="flex items-center gap-2 text-xs text-slate-300 md:col-span-3">
+          <label className="flex items-center gap-2 text-xs text-[var(--foreground)] md:col-span-3">
             <input
               type="checkbox"
               checked={confirm}
@@ -309,30 +309,30 @@ export const Payments = () => {
       </section>
 
       <section className="hz-panel p-0">
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
           <p className="hz-eyebrow">Paiements enregistrés</p>
-          <span className="text-[11px] text-slate-500">{items.length}</span>
+          <span className="text-[11px] text-[var(--muted-foreground)]">{items.length}</span>
         </div>
         {loading ? (
-          <p className="p-4 text-xs text-slate-500">Chargement…</p>
+          <p className="p-4 text-xs text-[var(--muted-foreground)]">Chargement…</p>
         ) : items.length === 0 ? (
-          <p className="p-4 text-xs text-slate-500">
+          <p className="p-4 text-xs text-[var(--muted-foreground)]">
             Aucun paiement enregistré. Créez-en un avec la validation humaine.
           </p>
         ) : (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-[var(--border)]">
             {items.map((payment) => (
               <li key={payment.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-                <span className="font-mono text-[11px] text-slate-300">{payment.id}</span>
-                <span className="text-xs text-slate-200">
+                <span className="font-mono text-[11px] text-[var(--foreground)]">{payment.id}</span>
+                <span className="text-xs text-[var(--foreground)]">
                   {formatAmount(payment.amount, payment.currency)}
                 </span>
                 {payment.provider && (
-                  <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] text-slate-300">
+                  <span className="rounded-full bg-[var(--hover)] px-2 py-0.5 text-[10px] text-[var(--foreground)]">
                     {payment.provider}
                   </span>
                 )}
-                {payment.mode && <span className="text-[10px] text-slate-500">{payment.mode}</span>}
+                {payment.mode && <span className="text-[10px] text-[var(--muted-foreground)]">{payment.mode}</span>}
                 <span className={badge(payment.status)}>{payment.status}</span>
                 {payment.checkout_url && (
                   <a
@@ -345,7 +345,7 @@ export const Payments = () => {
                   </a>
                 )}
                 {payment.detail && (
-                  <span className="text-[11px] text-slate-500">{payment.detail}</span>
+                  <span className="text-[11px] text-[var(--muted-foreground)]">{payment.detail}</span>
                 )}
                 <button
                   type="button"
@@ -355,7 +355,7 @@ export const Payments = () => {
                 >
                   {refunding === payment.id ? 'Remboursement…' : 'Rembourser'}
                 </button>
-                <span className="text-[10px] text-slate-600">{payment.created_at}</span>
+                <span className="text-[10px] text-[var(--muted-foreground)]">{payment.created_at}</span>
               </li>
             ))}
           </ul>
@@ -363,24 +363,24 @@ export const Payments = () => {
       </section>
 
       <section className="hz-panel p-0">
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
           <p className="hz-eyebrow">Événements fournisseurs</p>
-          <span className="text-[11px] text-slate-500">{events.length}</span>
+          <span className="text-[11px] text-[var(--muted-foreground)]">{events.length}</span>
         </div>
         {events.length === 0 ? (
-          <p className="p-4 text-xs text-slate-500">
+          <p className="p-4 text-xs text-[var(--muted-foreground)]">
             Aucun webhook reçu. Déclarez /api/v1/payments/webhook/&lt;fournisseur&gt; chez le fournisseur.
           </p>
         ) : (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-[var(--border)]">
             {events.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-                <span className="font-mono text-[11px] text-slate-300">{item.id}</span>
-                <span className="text-[11px] text-slate-400">{item.type}</span>
+                <span className="font-mono text-[11px] text-[var(--foreground)]">{item.id}</span>
+                <span className="text-[11px] text-[var(--muted-foreground)]">{item.type}</span>
                 {item.payment_id && (
-                  <span className="font-mono text-[10px] text-slate-500">{item.payment_id}</span>
+                  <span className="font-mono text-[10px] text-[var(--muted-foreground)]">{item.payment_id}</span>
                 )}
-                <span className="ml-auto text-[10px] text-slate-600">{item.created_at}</span>
+                <span className="ml-auto text-[10px] text-[var(--muted-foreground)]">{item.created_at}</span>
               </li>
             ))}
           </ul>

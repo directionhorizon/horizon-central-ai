@@ -40,7 +40,7 @@ function StatusBadge({ status }: { status: string }) {
     ? 'bg-cyan-400/10 text-cyan-200 border-cyan-400/25'
     : status === 'completed'
       ? 'bg-emerald-400/10 text-emerald-200 border-emerald-400/25'
-      : 'bg-slate-400/10 text-slate-300 border-slate-400/20';
+      : 'bg-slate-400/10 text-[var(--foreground)] border-slate-400/20';
   return (
     <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${tone}`}>
       {status}
@@ -169,10 +169,10 @@ export function ExecutionView({
 
   return (
     <section className="hz-panel p-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
         <div>
           <p className="hz-eyebrow flex items-center gap-1.5"><Zap size={11} /> Exécution réelle</p>
-          <h2 className="mt-0.5 text-sm font-semibold text-slate-100">
+          <h2 className="mt-0.5 text-sm font-semibold text-[var(--foreground)]">
             {stepTitle ?? missionTitle}
           </h2>
         </div>
@@ -201,10 +201,10 @@ export function ExecutionView({
       ) : (
         <div className="space-y-3 p-4">
           <dl className="grid grid-cols-2 gap-2 text-[11px] lg:grid-cols-4">
-            <div><dt className="text-slate-500">Orchestrateur</dt><dd className="flex items-center gap-1 text-slate-200"><Bot size={11} /> Hermes</dd></div>
-            <div><dt className="text-slate-500">Écoulé</dt><dd className="flex items-center gap-1 text-slate-200"><Clock3 size={11} /> {elapsed(run)}</dd></div>
-            <div><dt className="text-slate-500">run_id</dt><dd className="truncate font-mono text-slate-300" title={run.run_id}>{run.run_id.slice(0, 16) || '—'}</dd></div>
-            <div><dt className="text-slate-500">Phase HORIZON</dt><dd className="text-slate-200">{run.phase}</dd></div>
+            <div><dt className="text-[var(--muted-foreground)]">Orchestrateur</dt><dd className="flex items-center gap-1 text-[var(--foreground)]"><Bot size={11} /> Hermes</dd></div>
+            <div><dt className="text-[var(--muted-foreground)]">Écoulé</dt><dd className="flex items-center gap-1 text-[var(--foreground)]"><Clock3 size={11} /> {elapsed(run)}</dd></div>
+            <div><dt className="text-[var(--muted-foreground)]">run_id</dt><dd className="truncate font-mono text-[var(--foreground)]" title={run.run_id}>{run.run_id.slice(0, 16) || '—'}</dd></div>
+            <div><dt className="text-[var(--muted-foreground)]">Phase HORIZON</dt><dd className="text-[var(--foreground)]">{run.phase}</dd></div>
           </dl>
 
           {run.status === 'waiting_for_approval' && controls.length === 0 && (
@@ -251,9 +251,9 @@ export function ExecutionView({
           )}
 
           {run.output && (
-            <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+            <div className="rounded-lg border border-[var(--border)] bg-black/20 p-3">
               <p className="hz-eyebrow flex items-center gap-1.5 mb-1.5"><WandSparkles size={11} /> Livrable</p>
-              <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed text-slate-200">{run.output}</pre>
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed text-[var(--foreground)]">{run.output}</pre>
             </div>
           )}
 

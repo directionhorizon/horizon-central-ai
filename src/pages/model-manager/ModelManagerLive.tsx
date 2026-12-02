@@ -42,7 +42,7 @@ const statusStyle: Record<string, string> = {
   available: 'bg-emerald-400/10 text-emerald-300',
   unverified: 'bg-amber-400/10 text-amber-300',
   unavailable: 'bg-rose-400/10 text-rose-300',
-  unconfigured: 'bg-slate-500/10 text-slate-300',
+  unconfigured: 'bg-slate-500/10 text-[var(--foreground)]',
 };
 
 const statusLabel: Record<string, string> = {
@@ -54,7 +54,7 @@ const statusLabel: Record<string, string> = {
 };
 
 const badge = (value: string) =>
-  `rounded-full px-2 py-0.5 text-[10px] font-medium ${statusStyle[value] ?? 'bg-white/5 text-slate-300'}`;
+  `rounded-full px-2 py-0.5 text-[10px] font-medium ${statusStyle[value] ?? 'bg-[var(--hover)] text-[var(--foreground)]'}`;
 
 export const ModelManagerLive = () => {
   const [providers, setProviders] = useState<LlmProvider[]>([]);
@@ -266,14 +266,14 @@ export const ModelManagerLive = () => {
   const availableProviders = providers.filter((provider) => provider.status === 'available');
 
   return (
-    <div className="min-h-screen bg-[#0a0b10] text-slate-100">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto min-h-screen w-full max-w-[1500px] px-5 pb-12 pt-8 sm:px-8 lg:px-10">
-        <header className="mb-7 border-b border-white/[0.07] pb-6">
+        <header className="mb-7 border-b border-[var(--border)] pb-6">
           <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-400">
             <Cpu size={14} /> Gestionnaire de modèles
           </div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-white">Gestionnaire de modèles</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--foreground)]">Gestionnaire de modèles</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
             Fournisseurs LLM réels, vérifiés par un appel réseau. Les clés ne sont jamais stockées en base ni renvoyées au navigateur :
             seule la variable d'environnement qui les contient est référencée.
           </p>
@@ -293,52 +293,52 @@ export const ModelManagerLive = () => {
         )}
 
         <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-          <section className="rounded-xl border border-white/[0.08] bg-[#12151e]/80 p-5">
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 className="text-base font-semibold text-white">Fournisseurs ({providers.length})</h2>
-                <p className="mt-1 text-xs text-slate-500">{availableProviders.length} vérifié(s) disponible(s)</p>
+                <h2 className="text-base font-semibold text-[var(--foreground)]">Fournisseurs ({providers.length})</h2>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">{availableProviders.length} vérifié(s) disponible(s)</p>
               </div>
               <button
                 type="button"
                 onClick={() => void refresh()}
-                className="flex h-8 items-center gap-2 rounded-lg border border-white/10 px-3 text-[11px] text-slate-300 hover:bg-white/5"
+                className="flex h-8 items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)]"
               >
                 <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Actualiser
               </button>
             </div>
             <div className="space-y-3">
               {providers.map((provider) => (
-                <article key={provider.id} className="rounded-lg border border-white/[0.07] bg-black/20 p-4">
+                <article key={provider.id} className="rounded-lg border border-[var(--border)] bg-black/20 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-white">{provider.name}</p>
+                      <p className="text-sm font-semibold text-[var(--foreground)]">{provider.name}</p>
                       {editingId === provider.id ? (
                         <div className="mt-2 space-y-2">
-                          <label className="block text-[10px] text-slate-500">
+                          <label className="block text-[10px] text-[var(--muted-foreground)]">
                             Modèle
                             <input
                               value={editModel}
                               onChange={(event) => setEditModel(event.target.value)}
                               placeholder="gemini-flash-latest"
-                              className="mt-1 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 font-mono text-[11px] text-slate-200 outline-none focus:border-cyan-400/40"
+                              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/40 px-2 py-1 font-mono text-[11px] text-[var(--foreground)] outline-none focus:border-cyan-400/40"
                             />
                           </label>
-                          <label className="block text-[10px] text-slate-500">
+                          <label className="block text-[10px] text-[var(--muted-foreground)]">
                             URL de base
                             <input
                               value={editBaseUrl}
                               onChange={(event) => setEditBaseUrl(event.target.value)}
-                              className="mt-1 w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 font-mono text-[11px] text-slate-200 outline-none focus:border-cyan-400/40"
+                              className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/40 px-2 py-1 font-mono text-[11px] text-[var(--foreground)] outline-none focus:border-cyan-400/40"
                             />
                           </label>
                         </div>
                       ) : (
                         <>
-                          <p className="mt-1 text-[11px] text-slate-400">
+                          <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
                             {provider.default_model || 'modèle non défini'}
                           </p>
-                          <p className="mt-1 text-[10px] text-slate-500">
+                          <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                             {provider.api_key_configured ? 'Clé configurée' : 'Clé manquante'}
                           </p>
                         </>
@@ -365,7 +365,7 @@ export const ModelManagerLive = () => {
                           type="button"
                           disabled={busy === provider.id}
                           onClick={() => setEditingId(null)}
-                          className="flex items-center gap-2 rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                          className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
                         >
                           <X size={13} /> Annuler
                         </button>
@@ -375,7 +375,7 @@ export const ModelManagerLive = () => {
                         type="button"
                         disabled={busy === provider.id}
                         onClick={() => startEditing(provider)}
-                        className="flex items-center gap-2 rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                        className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
                       >
                         <Pencil size={13} /> Modifier
                       </button>
@@ -393,7 +393,7 @@ export const ModelManagerLive = () => {
                       type="button"
                       disabled={busy === provider.id || provider.status !== 'available'}
                       onClick={() => handleChatTest(provider)}
-                      className="flex items-center gap-2 rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                      className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
                     >
                       <Sparkles size={13} /> Tester une réponse
                     </button>
@@ -409,7 +409,7 @@ export const ModelManagerLive = () => {
                           'Fournisseur supprimé.',
                         )
                       }
-                      className="flex items-center gap-2 rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                      className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)] disabled:opacity-40"
                     >
                       <Trash2 size={13} /> Supprimer
                     </button>
@@ -425,7 +425,7 @@ export const ModelManagerLive = () => {
                 </article>
               ))}
               {providers.length === 0 && !loading && (
-                <p className="p-6 text-center text-xs text-slate-500">
+                <p className="p-6 text-center text-xs text-[var(--muted-foreground)]">
                   Aucun fournisseur enregistré. Ajoutez-en un pour activer les réponses IA.
                 </p>
               )}
@@ -433,28 +433,28 @@ export const ModelManagerLive = () => {
           </section>
 
           <aside className="space-y-5">
-            <section className="rounded-xl border border-white/[0.08] bg-[#12151e]/80 p-5">
-              <h2 className="mb-1 text-base font-semibold text-white">Sélection par défaut</h2>
-              <p className="mb-3 text-[11px] leading-5 text-slate-500">
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+              <h2 className="mb-1 text-base font-semibold text-[var(--foreground)]">Sélection par défaut</h2>
+              <p className="mb-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
                 Utilisée par HORIZON CORE quand aucun modèle n'est défini pour un orchestrateur. Rien n'est
                 enregistré tant que vous ne cliquez pas sur « Enregistrer ».
               </p>
               <div className="space-y-2">
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--muted-foreground)]">
                     Mode de sélection
                   </span>
                   <select
                     value={draft.mode}
                     onChange={(event) => setDraft({ ...draft, mode: event.target.value as 'auto' | 'manual' })}
-                    className="h-9 w-full rounded-lg border border-white/10 bg-[#171a24] px-3 text-xs text-slate-300"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs text-[var(--foreground)]"
                   >
                     <option value="auto">Automatique (premier fournisseur vérifié)</option>
                     <option value="manual">Manuel (fournisseur imposé)</option>
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--muted-foreground)]">
                     Fournisseur imposé
                   </span>
                   <select
@@ -467,7 +467,7 @@ export const ModelManagerLive = () => {
                         model: provider?.default_model || draft.model,
                       });
                     }}
-                    className="h-9 w-full rounded-lg border border-white/10 bg-[#171a24] px-3 text-xs text-slate-300"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs text-[var(--foreground)]"
                   >
                     <option value="">Aucun — le mode automatique choisit</option>
                     {providers.map((provider) => (
@@ -478,14 +478,14 @@ export const ModelManagerLive = () => {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--muted-foreground)]">
                     Modèle imposé
                   </span>
                   <input
                     value={draft.model ?? ''}
                     onChange={(event) => setDraft({ ...draft, model: event.target.value })}
                     placeholder="Ex. gpt-4o-mini"
-                    className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
                   />
                 </label>
                 <button
@@ -497,16 +497,16 @@ export const ModelManagerLive = () => {
                   {busy === 'selection' ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                   Enregistrer la sélection
                 </button>
-                <p className="text-[10px] leading-4 text-slate-600">
+                <p className="text-[10px] leading-4 text-[var(--muted-foreground)]">
                   Actuellement enregistré :{' '}
-                  <span className="text-slate-300">{describeSelection(selection)}</span>
+                  <span className="text-[var(--foreground)]">{describeSelection(selection)}</span>
                   {selectionChanged ? ' — modification non enregistrée.' : ''}
                 </p>
               </div>
             </section>
 
-            <section className="rounded-xl border border-white/[0.08] bg-[#12151e]/80 p-5">
-              <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-white">
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-[var(--foreground)]">
                 <Plus size={15} className="text-cyan-300" /> Ajouter un fournisseur
               </h2>
               <form onSubmit={handleCreate} className="space-y-2">
@@ -514,28 +514,28 @@ export const ModelManagerLive = () => {
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Nom (ex. OpenRouter)"
-                  className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                  className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
                 />
                 <input
                   value={baseUrl}
                   onChange={(event) => setBaseUrl(event.target.value)}
                   placeholder="URL de base OpenAI-compatible"
-                  className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                  className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
                 />
                 <div className="relative">
-                  <KeyRound size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <KeyRound size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
                   <input
                     value={keyEnv}
                     onChange={(event) => setKeyEnv(event.target.value)}
                     placeholder="Variable d'environnement de la clé"
-                    className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-8 pr-3 text-xs outline-none focus:border-cyan-400/50"
+                    className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] pl-8 pr-3 text-xs outline-none focus:border-cyan-400/50"
                   />
                 </div>
                 <input
                   value={defaultModel}
                   onChange={(event) => setDefaultModel(event.target.value)}
                   placeholder="Modèle par défaut"
-                  className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                  className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
                 />
                 <button
                   type="submit"
@@ -546,7 +546,7 @@ export const ModelManagerLive = () => {
                   Enregistrer
                 </button>
               </form>
-              <p className="mt-3 flex items-start gap-2 text-[10px] leading-4 text-slate-600">
+              <p className="mt-3 flex items-start gap-2 text-[10px] leading-4 text-[var(--muted-foreground)]">
                 <Server size={12} className="mt-0.5 shrink-0" />
                 La clé reste dans backend/.env sous le nom indiqué. Elle n'est jamais écrite en base ni transmise au frontend.
               </p>
@@ -554,14 +554,14 @@ export const ModelManagerLive = () => {
           </aside>
         </div>
 
-        <section className="mt-6 rounded-xl border border-white/[0.08] bg-[#12151e]/80 p-5">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-4">
+        <section className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
             <div>
               <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-400">
                 <Server size={14} /> Connexions interface
               </div>
-              <h2 className="text-lg font-semibold text-white">Connexions LLM déclarées ici</h2>
-              <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
+              <h2 className="text-lg font-semibold text-[var(--foreground)]">Connexions LLM déclarées ici</h2>
+              <p className="mt-1 max-w-3xl text-xs leading-5 text-[var(--muted-foreground)]">
                 Fiches conservées dans ce navigateur, distinctes des fournisseurs vérifiés par le moteur. Aucun appel réseau,
                 aucun test et aucune clé ne sont effectués ou stockés ici : indiquez seulement un nom de variable d’environnement.
               </p>
@@ -581,12 +581,12 @@ export const ModelManagerLive = () => {
           <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
             <div className="space-y-3">
               {llmConnections.map((connection) => (
-                <article key={connection.id} className="rounded-lg border border-white/[0.07] bg-black/20 p-4">
+                <article key={connection.id} className="rounded-lg border border-[var(--border)] bg-black/20 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white">{connection.name}</p>
-                      <p className="mt-1 truncate text-[11px] text-slate-500">{connection.baseUrl}</p>
-                      <p className="mt-1 text-[10px] text-slate-600">
+                      <p className="text-sm font-semibold text-[var(--foreground)]">{connection.name}</p>
+                      <p className="mt-1 truncate text-[11px] text-[var(--muted-foreground)]">{connection.baseUrl}</p>
+                      <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                         Modèle : {connection.model || 'non défini'} · Variable : {connection.keyEnv || 'aucune'}
                       </p>
                     </div>
@@ -594,7 +594,7 @@ export const ModelManagerLive = () => {
                       className={
                         connection.enabled
                           ? 'rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] text-emerald-300'
-                          : 'rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] text-slate-300'
+                          : 'rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] text-[var(--foreground)]'
                       }
                     >
                       {connection.enabled ? 'active dans l’interface' : 'désactivée'}
@@ -604,14 +604,14 @@ export const ModelManagerLive = () => {
                     <button
                       type="button"
                       onClick={() => toggleLocalLlm(connection)}
-                      className="flex items-center gap-2 rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5"
+                      className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)]"
                     >
                       <CheckCircle2 size={13} /> {connection.enabled ? 'Désactiver' : 'Activer'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRemoveLocalLlm(connection)}
-                      className="flex items-center gap-2 rounded-md border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5"
+                      className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--hover)]"
                     >
                       <Trash2 size={13} /> Retirer
                     </button>
@@ -619,21 +619,21 @@ export const ModelManagerLive = () => {
                 </article>
               ))}
               {llmConnections.length === 0 && (
-                <p className="rounded-lg border border-dashed border-white/10 p-6 text-center text-xs text-slate-500">
+                <p className="rounded-lg border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--muted-foreground)]">
                   Aucune connexion locale. Choisissez un modèle prédéfini ou saisissez une URL personnalisée.
                 </p>
               )}
             </div>
 
-            <form onSubmit={handleAddLocalLlm} className="space-y-2 rounded-lg border border-white/[0.07] bg-black/20 p-4">
+            <form onSubmit={handleAddLocalLlm} className="space-y-2 rounded-lg border border-[var(--border)] bg-black/20 p-4">
               <label className="block">
-                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500">
+                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--muted-foreground)]">
                   Modèle prédéfini
                 </span>
                 <select
                   value={localPreset}
                   onChange={(event) => applyLlmPreset(event.target.value)}
-                  className="h-9 w-full rounded-lg border border-white/10 bg-[#171a24] px-3 text-xs text-slate-300"
+                  className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs text-[var(--foreground)]"
                 >
                   {LLM_PRESETS.map((preset) => (
                     <option key={preset.id} value={preset.id}>
@@ -646,28 +646,28 @@ export const ModelManagerLive = () => {
                 value={localName}
                 onChange={(event) => setLocalName(event.target.value)}
                 placeholder="Nom affiché"
-                className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
               />
               <input
                 value={localBaseUrl}
                 onChange={(event) => setLocalBaseUrl(event.target.value)}
                 placeholder="URL de base (http://127.0.0.1:…/v1)"
-                className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
               />
               <div className="relative">
-                <KeyRound size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                <KeyRound size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
                 <input
                   value={localKeyEnv}
                   onChange={(event) => setLocalKeyEnv(event.target.value)}
                   placeholder="Nom de la variable de clé (facultatif)"
-                  className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-8 pr-3 text-xs outline-none focus:border-cyan-400/50"
+                  className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] pl-8 pr-3 text-xs outline-none focus:border-cyan-400/50"
                 />
               </div>
               <input
                 value={localModel}
                 onChange={(event) => setLocalModel(event.target.value)}
                 placeholder="Modèle par défaut (facultatif)"
-                className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-xs outline-none focus:border-cyan-400/50"
+                className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--hover)] px-3 text-xs outline-none focus:border-cyan-400/50"
               />
               <button
                 type="submit"
@@ -676,7 +676,7 @@ export const ModelManagerLive = () => {
               >
                 <Plus size={14} /> Enregistrer la fiche
               </button>
-              <p className="flex items-start gap-2 text-[10px] leading-4 text-slate-600">
+              <p className="flex items-start gap-2 text-[10px] leading-4 text-[var(--muted-foreground)]">
                 <Server size={12} className="mt-0.5 shrink-0" />
                 Ne saisissez jamais une clé : seulement le nom de la variable qui la contient.
               </p>

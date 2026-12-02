@@ -89,7 +89,7 @@ export const SkillPicker = ({
   }, [agent, skills, attachedIds, inheritedIds]);
 
   return (
-    <div className="mt-2 rounded-lg border border-white/[0.08] bg-black/20 p-3">
+    <div className="mt-2 rounded-lg border border-[var(--border)] bg-black/20 p-3">
       {suggestions.length > 0 && (
         <div className="mb-2 rounded-md border border-cyan-500/20 bg-cyan-500/[0.06] p-2">
           <div className="flex items-center justify-between gap-2">
@@ -123,14 +123,14 @@ export const SkillPicker = ({
       )}
       {inherited.length > 0 && (
         <div className="mb-2">
-          <p className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">
+          <p className="mb-1 text-[10px] uppercase tracking-wide text-[var(--muted-foreground)]">
             Héritées du système d'orchestration
           </p>
           <div className="flex flex-wrap gap-1">
             {inherited.map((skill) => (
               <span
                 key={skill.id}
-                className="rounded-full border border-slate-600/40 bg-slate-800/40 px-2 py-0.5 text-[11px] text-slate-300"
+                className="rounded-full border border-slate-600/40 bg-slate-800/40 px-2 py-0.5 text-[11px] text-[var(--foreground)]"
                 title={`Héritée du système : ${skill.name}`}
               >
                 {skill.name}
@@ -142,19 +142,19 @@ export const SkillPicker = ({
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[160px]">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
           <input
             type="text"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Rechercher une compétence…"
-            className="w-full rounded-md border border-white/10 bg-black/30 py-1.5 pl-7 pr-7 text-xs text-slate-200 placeholder:text-slate-500 focus:border-cyan-500/40 focus:outline-none"
+            className="w-full rounded-md border border-[var(--border)] bg-black/30 py-1.5 pl-7 pr-7 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-cyan-500/40 focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
               aria-label="Effacer la recherche"
             >
               <X className="h-3.5 w-3.5" />
@@ -164,7 +164,7 @@ export const SkillPicker = ({
         <select
           value={category}
           onChange={(event) => setCategory(event.target.value)}
-          className="rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-xs text-slate-200 focus:border-cyan-500/40 focus:outline-none"
+          className="rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] focus:border-cyan-500/40 focus:outline-none"
         >
           <option value="">Toutes les catégories</option>
           {categories.map((item) => (
@@ -177,7 +177,7 @@ export const SkillPicker = ({
 
       <div className="mt-2 max-h-56 overflow-y-auto">
         {filtered.length === 0 ? (
-          <p className="py-3 text-center text-[11px] text-slate-500">Aucune compétence ne correspond.</p>
+          <p className="py-3 text-center text-[11px] text-[var(--muted-foreground)]">Aucune compétence ne correspond.</p>
         ) : (
           <ul className="space-y-1">
             {filtered.map((skill) => {
@@ -188,7 +188,7 @@ export const SkillPicker = ({
                   key={skill.id}
                   onMouseEnter={() => setHovered(skill)}
                   onMouseLeave={() => setHovered(null)}
-                  className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.04]"
+                  className="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-[var(--hover)]"
                 >
                   <input
                     type="checkbox"
@@ -199,13 +199,13 @@ export const SkillPicker = ({
                     title={isInherited ? 'Héritée du système : non retirable ici' : undefined}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs text-slate-200">{skill.name}</p>
+                    <p className="truncate text-xs text-[var(--foreground)]">{skill.name}</p>
                     {skill.category && (
-                      <p className="truncate text-[10px] text-slate-500">{skill.category}</p>
+                      <p className="truncate text-[10px] text-[var(--muted-foreground)]">{skill.category}</p>
                     )}
                   </div>
                   {isInherited && (
-                    <span className="shrink-0 rounded-full border border-slate-600/40 px-1.5 py-0.5 text-[9px] text-slate-400">
+                    <span className="shrink-0 rounded-full border border-slate-600/40 px-1.5 py-0.5 text-[9px] text-[var(--muted-foreground)]">
                       système
                     </span>
                   )}
@@ -217,15 +217,15 @@ export const SkillPicker = ({
       </div>
 
       {hovered && (
-        <div className="mt-2 rounded-md border border-white/10 bg-black/40 p-2">
-          <p className="text-[11px] font-medium text-slate-200">{hovered.name}</p>
+        <div className="mt-2 rounded-md border border-[var(--border)] bg-black/40 p-2">
+          <p className="text-[11px] font-medium text-[var(--foreground)]">{hovered.name}</p>
           {hovered.description ? (
-            <p className="mt-0.5 text-[10px] text-slate-400">{hovered.description}</p>
+            <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">{hovered.description}</p>
           ) : (
-            <p className="mt-0.5 text-[10px] text-slate-500">Pas de description.</p>
+            <p className="mt-0.5 text-[10px] text-[var(--muted-foreground)]">Pas de description.</p>
           )}
           {hovered.category && (
-            <p className="mt-1 text-[10px] text-slate-500">Catégorie : {hovered.category}</p>
+            <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">Catégorie : {hovered.category}</p>
           )}
         </div>
       )}
