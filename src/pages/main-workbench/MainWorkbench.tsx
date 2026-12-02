@@ -10,13 +10,13 @@ type Upload = {
 };
 const SUGGESTIONS = [{
   id: 'rerank',
-  label: 'Draft a reranking plan'
+  label: 'Rédiger un plan de test'
 }, {
   id: 'latency',
-  label: 'Analyze latency tradeoffs'
+  label: 'Analyser les compromis de latence'
 }, {
   id: 'tests',
-  label: 'Generate evaluation cases'
+  label: 'Générer des cas d’évaluation'
 }];
 const formatSize = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 export const MainWorkbench = () => {
@@ -107,23 +107,23 @@ export const MainWorkbench = () => {
             <div className="mb-3 flex flex-wrap gap-2">
               {SUGGESTIONS.map(suggestion => <button key={suggestion.id} type="button" onClick={() => setDraft(suggestion.label)} className="rounded-full border border-[var(--border)] bg-[var(--hover)] px-3 py-1.5 text-xs text-[var(--muted-foreground)] transition hover:border-cyan-400/30 hover:text-cyan-300"><span>{suggestion.label}</span></button>)}
             </div>
-            {uploads.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{uploads.map(upload => <div key={upload.name} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span>{upload.name}</span><span className="text-cyan-400/60">{upload.size}</span><button type="button" aria-label={`Remove ${upload.name}`} onClick={() => setUploads(current => current.filter(item => item.name !== upload.name))}>×</button></div>)}</div>}
+            {uploads.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{uploads.map(upload => <div key={upload.name} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span>{upload.name}</span><span className="text-cyan-400/60">{upload.size}</span><button type="button" aria-label={`Retirer ${upload.name}`} onClick={() => setUploads(current => current.filter(item => item.name !== upload.name))}>×</button></div>)}</div>}
             <div className="hz-card p-2 shadow-2xl shadow-black/20 backdrop-blur-xl focus-within:border-cyan-400/40">
               <textarea value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
                 submitMessage();
               }
-            }} rows={2} placeholder="Ask HORIZON anything about this project..." aria-label="Message HORIZON" className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]" />
+            }} rows={2} placeholder="Posez votre question à HORIZON sur ce projet…" aria-label="Message à HORIZON" className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]" />
               <div className="flex items-center justify-between border-t border-[var(--border)] px-2 pt-2">
-                <div className="flex items-center gap-1"><input ref={fileInputRef} type="file" multiple className="hidden" onChange={event => handleFiles(event.target.files)} /><button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-cyan-300"><Paperclip size={17} /></button><button type="button" aria-label="Start new thread" onClick={() => {
+                <div className="flex items-center gap-1"><input ref={fileInputRef} type="file" multiple className="hidden" onChange={event => handleFiles(event.target.files)} /><button type="button" aria-label="Joindre des fichiers" onClick={() => fileInputRef.current?.click()} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-cyan-300"><Paperclip size={17} /></button><button type="button" aria-label="Nouveau fil" onClick={() => {
                   setDraft('');
                   setUploads([]);
-                }} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-[var(--foreground)]"><Plus size={17} /></button><span className="ml-2 hidden text-[11px] text-[var(--muted-foreground)] sm:inline">Enter to send · Shift + Enter for line break</span></div>
-                <button type="button" onClick={submitMessage} aria-label="Send message" className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-400 text-[#071016] shadow-lg shadow-cyan-400/20 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40" disabled={(!draft.trim() && uploads.length === 0) || busy}><ArrowUp size={17} strokeWidth={2.5} /></button>
+                }} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-[var(--foreground)]"><Plus size={17} /></button><span className="ml-2 hidden text-[11px] text-[var(--muted-foreground)] sm:inline">Entrée pour envoyer · Maj + Entrée pour un saut de ligne</span></div>
+                <button type="button" onClick={submitMessage} aria-label="Envoyer le message" className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-400 text-[#071016] shadow-lg shadow-cyan-400/20 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40" disabled={(!draft.trim() && uploads.length === 0) || busy}><ArrowUp size={17} strokeWidth={2.5} /></button>
               </div>
             </div>
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-[var(--muted-foreground)]"><Sparkles size={12} /> HORIZON can make mistakes. Verify critical decisions against your local sources.</p>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-[var(--muted-foreground)]"><Sparkles size={12} /> HORIZON peut se tromper. Vérifiez les décisions sensibles sur vos sources locales.</p>
           </div>
         </section>
       </div>

@@ -123,7 +123,7 @@
     --secondary-foreground: #1f2937;
 
     --muted: #eef1f7;
-    --muted-foreground: #5b6474;
+    --muted-foreground: #414a58;
 
     --accent: #0e7490;
     --accent-foreground: #ffffff;
@@ -1512,3 +1512,26 @@ code, kbd, samp, pre, .hz-code, .hz-mono, .hz-metric, .hz-telemetry {
 .hz-subtitle{margin:4px 0 0;font-size:12px;line-height:1.55;color:var(--steel-muted);max-width:70ch}
 @media(max-width:640px){.hz-page-head{padding:12px 14px 8px;align-items:flex-start}.hz-page-head__mark{width:36px;height:36px}}
 @media(prefers-reduced-motion:reduce){.hz-page-head,.hz-mark{transition:none;animation:none}}
+
+/* --- Conformite aux themes : le module d'usine suit le theme ---------------- */
+.hz-module {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(0, 0, 0, 0.12)), var(--surface);
+  border-color: var(--hairline);
+}
+.hz-module::after { border-color: var(--hairline); }
+
+/* --- Etroits : rien ne doit etre coupe sur un telephone ------------------------- */
+@media (max-width: 520px) {
+  .hz-page-head { padding: 10px 12px 8px; }
+  .hz-page-head__actions { width: 100%; }
+  .hz-page-head__id,
+  .hz-page-head__actions,
+  .hz-panel,
+  .hz-card,
+  .hz-module { min-width: 0; }
+  .hz-subtitle,
+  .hz-eyebrow,
+  .hz-telemetry,
+  .hz-hint,
+  .hz-led-label { overflow-wrap: anywhere; }
+}
