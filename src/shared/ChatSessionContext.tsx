@@ -323,7 +323,7 @@ export function ChatSessionProvider({ children }: { children: React.ReactNode })
     ],
   );
 
-  // Navigation pilotée par l'URL : /workbench/:id ou /control/:id.
+  // Navigation pilotée par l'URL : /workbench/:id (le dialogue vit là, et là seulement).
   useEffect(() => {
     if (routeSessionId) {
       if (loadedRef.current !== routeSessionId) void loadSession(routeSessionId);

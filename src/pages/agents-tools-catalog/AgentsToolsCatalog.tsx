@@ -4,9 +4,7 @@ import { Boxes, CheckCircle2, ExternalLink, Loader2, Network, Plug, RefreshCw, S
 import { orchestratorsApi } from '../../api/orchestrators';
 import { integrationsApi } from '../../api/integrations';
 import { agentsApi } from '../../api/agents';
-import { skillsApi } from '../../api/skills';
 import { describeApiError } from '../../api/errors';
-import { SkillPicker } from '../../components/SkillPicker';
 import type { Agent, Integration, Orchestrator, SkillSummary } from '../../api/entities';
 
 /**
@@ -39,11 +37,8 @@ export const AgentsToolsCatalog = () => {
   const [orchestrators, setOrchestrators] = useState<Orchestrator[]>([]);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  /* Lecture seule : les compétences s'attribuent dans l'espace Compétences. */
   const [agentSkills, setAgentSkills] = useState<Record<string, SkillSummary[]>>({});
-  const [orchestratorSkills, setOrchestratorSkills] = useState<Record<string, SkillSummary[]>>({});
-  const [busyAgent, setBusyAgent] = useState<string | null>(null);
-  const [openAgent, setOpenAgent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,16 +46,14 @@ export const AgentsToolsCatalog = () => {
     setError(null);
     setLoading(true);
     try {
-      const [registry, connections, agentList, skillList] = await Promise.all([
+      const [registry, connections, agentList] = await Promise.all([
         orchestratorsApi.list(),
         integrationsApi.list(),
         agentsApi.list({ status: 'active' }),
-        skillsApi.list({ status: 'active' }),
       ]);
       setOrchestrators(registry.items ?? []);
       setIntegrations(connections.items ?? []);
       setAgents(agentList.items ?? []);
-      setSkills(skillList.items ?? []);
       const linked = await Promise.all(
         (agentList.items ?? []).map(async (agent) => {
           const attached = await agentsApi.listSkills(agent.id);
@@ -68,13 +61,6 @@ export const AgentsToolsCatalog = () => {
         }),
       );
       setAgentSkills(Object.fromEntries(linked));
-      const inherited = await Promise.all(
-        (registry.items ?? []).map(async (orchestrator) => {
-          const linkedSkills = await orchestratorsApi.listSkills(orchestrator.id);
-          return [orchestrator.id, linkedSkills.items ?? []] as const;
-        }),
-      );
-      setOrchestratorSkills(Object.fromEntries(inherited));
     } catch (caught) {
       setError(describeApiError(caught));
     } finally {
@@ -82,46 +68,7 @@ export const AgentsToolsCatalog = () => {
     }
   }, []);
 
-  const attachSkill = async (agentId: string, skillId: string) => {
-    if (!skillId) return;
-    setBusyAgent(agentId);
-    try {
-      await agentsApi.attachSkill(agentId, skillId);
-      const attached = await agentsApi.listSkills(agentId);
-      setAgentSkills((current) => ({ ...current, [agentId]: attached.items ?? [] }));
-    } catch (caught) {
-      setError(describeApiError(caught));
-    } finally {
-      setBusyAgent(null);
-    }
-  };
-
-  const attachManySkills = async (agentId: string, skillIds: string[]) => {
-    if (skillIds.length === 0) return;
-    setBusyAgent(agentId);
-    try {
-      await Promise.all(skillIds.map((skillId) => agentsApi.attachSkill(agentId, skillId)));
-      const attached = await agentsApi.listSkills(agentId);
-      setAgentSkills((current) => ({ ...current, [agentId]: attached.items ?? [] }));
-    } catch (caught) {
-      setError(describeApiError(caught));
-    } finally {
-      setBusyAgent(null);
-    }
-  };
-
-  const detachSkill = async (agentId: string, skillId: string) => {
-    setBusyAgent(agentId);
-    try {
-      await agentsApi.detachSkill(agentId, skillId);
-      const attached = await agentsApi.listSkills(agentId);
-      setAgentSkills((current) => ({ ...current, [agentId]: attached.items ?? [] }));
-    } catch (caught) {
-      setError(describeApiError(caught));
-    } finally {
-      setBusyAgent(null);
-    }
-  };
+  /* Les compétences s'attribuent depuis l'espace Compétences — titulaire unique de l'action. */
 
   useEffect(() => {
     void load();
@@ -252,24 +199,13 @@ export const AgentsToolsCatalog = () => {
                       )}
                       <button
                         type="button"
-                        onClick={() => setOpenAgent(openAgent === agent.id ? null : agent.id)}
+                        onClick={() => navigate('/skills')}
                         className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[11px] text-slate-300 hover:border-cyan-400/40 hover:text-cyan-100"
                       >
-                        {openAgent === agent.id ? 'Fermer' : 'Gérer les compétences'}
+                        Attribuer depuis les compétences
+                        <ExternalLink size={10} className="ml-1 inline" />
                       </button>
                     </div>
-                    {openAgent === agent.id && (
-                      <SkillPicker
-                        skills={skills}
-                        inherited={orchestratorSkills[agent.orchestrator_id] ?? []}
-                        attached={attached}
-                        busy={busyAgent === agent.id}
-                        agent={agent}
-                        onAttach={(skillId) => void attachSkill(agent.id, skillId)}
-                        onDetach={(skillId) => void detachSkill(agent.id, skillId)}
-                        onAttachMany={(skillIds) => void attachManySkills(agent.id, skillIds)}
-                      />
-                    )}
                   </li>
                 );
               })}

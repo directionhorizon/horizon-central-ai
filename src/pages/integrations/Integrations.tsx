@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { integrationsApi } from '../../api/integrations';
 import { modelsApi } from '../../api/models';
 import { describeApiError } from '../../api/errors';
@@ -61,6 +62,7 @@ const TOOL_PRESETS: ToolPreset[] = [
  * test réel exécuté côté backend.
  */
 export function Integrations() {
+  const navigate = useNavigate();
   const [catalog, setCatalog] = useState<IntegrationCatalogResponse | null>(null);
   const [items, setItems] = useState<Integration[]>([]);
   const [stats, setStats] = useState<IntegrationStats | null>(null);
@@ -99,8 +101,7 @@ export function Integrations() {
   // Les fournisseurs IA vivent dans leur propre table (llm_providers), pas dans
   // les intégrations : l'onglet « Fournisseurs IA » doit les lire directement.
   const [llmProviders, setLlmProviders] = useState<LlmProvider[]>([]);
-  const [llmBusy, setLlmBusy] = useState<string | null>(null);
-  const [llmNotice, setLlmNotice] = useState<Record<string, string>>({});
+  /* Aucun état de test local : le test d’un fournisseur appartient à l’espace Modèles. */
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -150,25 +151,7 @@ export function Integrations() {
     };
   }, [category]);
 
-  const testLlmProvider = async (provider: LlmProvider) => {
-    setLlmBusy(provider.id);
-    try {
-      const result = await modelsApi.test(provider.id);
-      setLlmNotice((current) => ({
-        ...current,
-        [provider.id]: `${result.status} · ${result.models.length} modèle(s) exposé(s)`,
-      }));
-      setLlmProviders((current) =>
-        current.map((item) =>
-          item.id === provider.id ? { ...item, status: result.status } : item,
-        ),
-      );
-    } catch (caught) {
-      setLlmNotice((current) => ({ ...current, [provider.id]: describeApiError(caught) }));
-    } finally {
-      setLlmBusy(null);
-    }
-  };
+  /* Aucun test de fournisseur ici : il se lance depuis l’espace Modèles. */
 
   const connectOauth = async (provider: string) => {
     setOauthBusy(provider);
@@ -601,51 +584,17 @@ export function Integrations() {
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-slate-100">
-                Fournisseurs IA configurés ({llmProviders.length})
+                Fournisseurs IA enregistrés ({llmProviders.length})
               </h2>
-              <p className="hz-hint">
-                Ces fournisseurs viennent du gestionnaire de modèles, pas des fiches de connexion.
-              </p>
+              <button type="button" className="hz-btn hz-btn--primary" onClick={() => navigate('/models')}>
+                Ouvrir l’espace Modèles <ExternalLink size={11} className="ml-1 inline" />
+              </button>
             </div>
-            {llmProviders.map((provider) => {
-              const notice = llmNotice[provider.id];
-              return (
-                <article key={provider.id} className="hz-card p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-100">{provider.name}</span>
-                    <span className={`hz-badge ${provider.status === 'available' ? 'hz-badge--ok' : 'hz-badge--warn'}`}>
-                      {provider.status}
-                    </span>
-                    <span className={provider.api_key_configured ? 'hz-badge hz-badge--ok' : 'hz-badge hz-badge--warn'}>
-                      clé {provider.api_key_configured ? 'présente' : 'absente'}
-                    </span>
-                    <span className="hz-badge">{provider.kind}</span>
-                  </div>
-                  <p className="hz-hint mt-1 truncate">
-                    {provider.base_url || 'adresse non renseignée'}
-                    {provider.default_model ? ` · modèle : ${provider.default_model}` : ''}
-                    {provider.api_key_env ? ` · variable : ${provider.api_key_env}` : ''}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className="hz-btn"
-                      disabled={llmBusy === provider.id}
-                      onClick={() => void testLlmProvider(provider)}
-                    >
-                      {llmBusy === provider.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                      Tester
-                    </button>
-                    {notice && <span className="hz-hint">{notice}</span>}
-                  </div>
-                </article>
-              );
-            })}
-            {llmProviders.length === 0 && (
-              <p className="hz-card p-6 text-center text-xs text-slate-500">
-                Aucun fournisseur IA enregistré. Ajoutez-en un depuis le gestionnaire de modèles.
-              </p>
-            )}
+            <p className="hz-card p-4 text-xs leading-5 text-slate-400">
+              Les fournisseurs IA ne sont pas des fiches de connexion : ils se créent, se testent et se
+              sélectionnent dans l’espace <strong className="text-slate-200">Modèles</strong>, seul titulaire de ce
+              domaine. Ici, ils sont simplement comptés pour situer le contexte.
+            </p>
           </section>
         )}
 
