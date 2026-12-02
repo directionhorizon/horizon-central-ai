@@ -130,6 +130,31 @@ class RefundCreate(BaseModel):
     reason: str = Field(default="", max_length=200)
 
 
+class PayoutCreate(BaseModel):
+    """Décaissement : envoi de fonds à un bénéficiaire Mobile Money.
+
+    La validation humaine est obligatoire (`confirm=true`), comme tout paiement.
+    Aucun fournisseur n'est codé en dur : `provider` choisit l'adaptateur, et
+    seuls les fournisseurs déclarant la capacité « payout » (ex. SasPay) savent
+    l'exécuter.
+    """
+
+    amount: int = Field(gt=0, description="Montant en plus petite unité (ex. XAF).")
+    currency: str = Field(default="xaf", min_length=3, max_length=3)
+    #: Numéro du bénéficiaire, format international (ex. « +24206xxxxxxx »).
+    phone: str = Field(min_length=5, max_length=25)
+    #: Code pays ISO2 du bénéficiaire (ex. « CG ») — doit correspondre à la devise.
+    country: str = Field(default="CG", min_length=2, max_length=2)
+    #: Réseau Mobile Money (ex. « mtn_cg », « airtel_cg »).
+    network: str = Field(min_length=2, max_length=30)
+    name: str = Field(default="", max_length=120, description="Nom du bénéficiaire.")
+    msisdn: str = Field(default="", max_length=25, description="Numéro local (déduit si vide).")
+    detail: str = Field(default="", max_length=500)
+    provider: str = Field(default="", max_length=40, description="Adaptateur choisi.")
+    account: str = Field(default="", max_length=120, description="Connexion du registre.")
+    confirm: bool = False
+
+
 class MCPServerCreate(BaseModel):
     """Enregistrement d'un serveur MCP (transport stdio)."""
 

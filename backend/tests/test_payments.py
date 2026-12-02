@@ -32,7 +32,7 @@ def test_registre_fournisseurs_ouvert(client):
         # Seuls des NOMS de variables sont exposés, jamais leur valeur.
         assert "value" not in item
         assert all(name.isupper() for name in item["env_vars"])
-        assert set(item["capabilities"]) <= {"intent", "checkout", "setup", "refund"}
+        assert set(item["capabilities"]) <= {"intent", "checkout", "setup", "refund", "payout"}
 
 
 class _FakeResponse:
@@ -462,6 +462,127 @@ def test_saspay_cree_une_session_de_checkout(client, monkeypatch):
     item = client.get(f"/api/v1/payments/{body['id']}").json()
     assert item["checkout_url"] == "https://pay.saspay.me/kZ2v9rT4bQxL8mNpYw"
     assert item["detail"]  # jamais vide, meme sans reference saisie
+
+
+def test_saspay_declare_le_decaissement():
+    """L'adaptateur SasPay annonce la capacité « payout » (encaissement + décaissement)."""
+    from horizon import payment_providers
+
+    kinds = {item["kind"]: item for item in payment_providers.describe_providers()}
+    assert "checkout" in kinds["saspay"]["capabilities"]
+    assert "payout" in kinds["saspay"]["capabilities"]
+
+
+def test_payout_refuse_honnetement_pour_un_fournisseur_sans_decaissement(monkeypatch):
+    """Un fournisseur sans décaissement ne fabrique jamais de résultat."""
+    import asyncio
+
+    from horizon import payment_providers
+
+    provider = payment_providers.get_provider("stripe")
+    request = payment_providers.PayoutRequest(
+        amount=10000, currency="xaf", phone="+237677889900",
+        country="CM", network="mtn_cm",
+    )
+    with pytest.raises(payment_providers.ProviderError):
+        asyncio.run(provider.payout(request, {}))
+
+
+def test_saspay_payout_sans_confirm_est_une_validation_humaine(client, monkeypatch):
+    """Le décaissement exige, comme l'encaissement, une validation humaine."""
+    monkeypatch.setenv("HORIZON_SASPAY_API_KEY", "sk_test_fake")
+    response = client.post(
+        "/api/v1/payments/payout",
+        json={
+            "amount": 10000,
+            "currency": "xaf",
+            "country": "CM",
+            "phone": "+237677889900",
+            "network": "mtn_cm",
+            "provider": "saspay",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "requires_human_validation"
+
+
+def test_saspay_cree_un_payout(client, monkeypatch):
+    """Un décaissement est initié et son identifiant est conservé localement."""
+    from horizon.payment_providers import saspay_provider
+
+    monkeypatch.setenv("HORIZON_SASPAY_API_KEY", "sk_test_fake")
+    _FakeAsyncClient.response = {
+        "success": True,
+        "data": {"id": "po_9f2c1a", "status": "PENDING"},
+        "code": 200,
+    }
+    monkeypatch.setattr(saspay_provider.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post(
+        "/api/v1/payments/payout",
+        json={
+            "amount": 10000,
+            "currency": "xaf",
+            "country": "CM",
+            "phone": "+237677889900",
+            "network": "mtn_cm",
+            "provider": "saspay",
+            "confirm": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["provider"] == "saspay"
+    assert body["mode"] == "payout"
+    assert body["id"] == "po_9f2c1a"
+    item = client.get("/api/v1/payments/po_9f2c1a").json()
+    assert item["mode"] == "payout"
+
+
+def test_saspay_msisdn_deduit_du_numero_international():
+    """Le numéro local est déduit du numéro international et du pays."""
+    from horizon.payment_providers import saspay_provider
+
+    assert saspay_provider._msisdn("+237677889900", "CM") == "677889900"
+    assert saspay_provider._msisdn("+242061234567", "CG") == "061234567"
+
+
+def test_saspay_webhook_traduit_le_catalogue_complet():
+    """Les 12 événements auxquels HORIZON s'abonne sont traduits en statuts locaux."""
+    from horizon.payment_providers import saspay_provider
+
+    provider = saspay_provider.SasPayProvider()
+    attendus = {
+        "transaction.created": "processing",
+        "transaction.success": "succeeded",
+        "transaction.failed": "failed",
+        "transaction.cancelled": "canceled",
+        "settlement.requested": "processing",
+        "settlement.approved": "processing",
+        "settlement.success": "succeeded",
+        "settlement.failed": "failed",
+        "settlement.cancelled": "canceled",
+        "wallet_transfer.requested": "processing",
+        "wallet_transfer.completed": "succeeded",
+        "wallet_transfer.rejected": "failed",
+    }
+    for type_, statut in attendus.items():
+        event = {"type": type_, "data": {"id": "obj_1"}}
+        assert provider.webhook_event(event) == ("obj_1", statut), type_
+
+
+def test_saspay_webhook_reconnait_payout_et_transfert():
+    """L'identifiant payout/retrait/transfert est reconnu, pas seulement transaction_id."""
+    from horizon.payment_providers import saspay_provider
+
+    provider = saspay_provider.SasPayProvider()
+    assert provider.webhook_event(
+        {"type": "settlement.success", "data": {"payout_id": "po_42"}}
+    ) == ("po_42", "succeeded")
+    assert provider.webhook_event(
+        {"type": "wallet_transfer.completed", "data": {"transfer_id": "wt_7"}}
+    ) == ("wt_7", "succeeded")
+    # Un événement inconnu ne fabrique jamais de transition.
+    assert provider.webhook_event({"type": "inconnu.event", "data": {"id": "x"}}) is None
 
 
 def _signature(body: bytes, secret: str, timestamp: str) -> str:

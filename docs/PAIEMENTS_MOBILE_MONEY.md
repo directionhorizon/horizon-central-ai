@@ -38,10 +38,10 @@ Couverture déclarée pour le Congo (`cg`) : **MTN MoMo**, **Airtel Money**. Fra
 | Fonction | État |
 |---|---|
 | Encaissement par page hébergée (`POST /checkout-sessions/`) | implémenté |
+| Décaissement vers un numéro Mobile Money (`POST /payouts/initialize/`) | implémenté (scope `PAYOUT`/`BOTH` + IP serveur whitelistée) |
 | Vérification du webhook (signature HMAC + horodatage, tolérance 5 min) | implémenté |
 | Traduction des événements (`transaction.success/failed/cancelled`) | implémenté |
-| Idempotence des événements reçus | implémenté |
-| Décaissement vers un numéro Mobile Money (`POST /payouts/initialize/`) | **non implémenté** (exige une IP whitelistée) |
+| Idempotence des événements reçus et des décaissements (`Idempotency-Key`) | implémenté |
 | Remboursements | **non implémenté** — aucun endpoint public documenté ; l'adaptateur refuse honnêtement |
 
 ## 5. Configuration
@@ -53,6 +53,14 @@ HORIZON_SASPAY_API_KEY          # sk_test_... (bac à sable) ou sk_live_...
 HORIZON_SASPAY_WEBHOOK_SECRET   # affiché une seule fois à la création du webhook
 HORIZON_SASPAY_BASE_URL         # vide = production ; sandbox-api.saspay.me/api/v1 = test
 ```
+
+HORIZON expose deux routes (validation humaine `confirm=true` obligatoire) :
+`POST /api/v1/payments` (encaissement) et `POST /api/v1/payments/payout`
+(décaissement — seuls les adaptateurs déclarant la capacité « payout », ex. SasPay).
+
+Décaissement SasPay — prérequis réels : clé API scopée `PAYOUT` ou `BOTH`,
+**IP du serveur whitelistée** côté SasPay (sinon `403 ip_not_whitelisted`), et
+devise cohérente avec le pays du bénéficiaire (`XAF` + `CM`, `XOF` + `BJ`…).
 
 Webhook à déclarer côté SasPay (tableau de bord, jamais par API) :
 

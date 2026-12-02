@@ -852,18 +852,33 @@ async def _payment(db, params: dict[str, Any]) -> dict[str, Any]:
             ),
             env_reader=_env,
         )
-        request = payment_providers.PaymentRequest(
-            amount=int(amount),
-            currency=currency,
-            detail=str(params.get("detail") or "").strip(),
-            customer_email=str(params.get("customer_email") or "").strip(),
-            customer_name=str(params.get("customer_name") or "").strip(),
-            success_url=str(params.get("success_url") or "").strip(),
-            cancel_url=str(params.get("cancel_url") or "").strip(),
-            customer=str(params.get("customer") or "").strip(),
-            idempotency_key=str(params.get("idempotency_key") or "").strip(),
-        )
-        result = await provider.create(request, credentials, mode=mode)
+        if mode == payment_providers.MODE_PAYOUT:
+            # Décaissement : envoi de fonds à un bénéficiaire Mobile Money.
+            payout_request = payment_providers.PayoutRequest(
+                amount=int(amount),
+                currency=currency,
+                phone=str(params.get("phone") or "").strip(),
+                country=str(params.get("country") or "").strip(),
+                network=str(params.get("network") or "").strip(),
+                name=str(params.get("name") or "").strip(),
+                msisdn=str(params.get("msisdn") or "").strip(),
+                detail=str(params.get("detail") or "").strip(),
+                idempotency_key=str(params.get("idempotency_key") or "").strip(),
+            )
+            result = await provider.payout(payout_request, credentials)
+        else:
+            request = payment_providers.PaymentRequest(
+                amount=int(amount),
+                currency=currency,
+                detail=str(params.get("detail") or "").strip(),
+                customer_email=str(params.get("customer_email") or "").strip(),
+                customer_name=str(params.get("customer_name") or "").strip(),
+                success_url=str(params.get("success_url") or "").strip(),
+                cancel_url=str(params.get("cancel_url") or "").strip(),
+                customer=str(params.get("customer") or "").strip(),
+                idempotency_key=str(params.get("idempotency_key") or "").strip(),
+            )
+            result = await provider.create(request, credentials, mode=mode)
     except payment_providers.ProviderError as error:
         raise ToolError(str(error)) from error
     except httpx.HTTPError as error:

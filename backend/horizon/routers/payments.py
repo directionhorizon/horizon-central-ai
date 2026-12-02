@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from .. import payment_providers, tool_runtime
 from ..auth import require_admin
 from ..db import connect
-from ..models import PaymentCreate, RefundCreate
+from ..models import PaymentCreate, PayoutCreate, RefundCreate
 from ..repositories import operations, payments, tools
 
 router = APIRouter(prefix="/api/v1/payments", tags=["payments"])
@@ -94,6 +94,75 @@ async def create_payment(
                 target_type="payment",
                 target_id=str(payment_id),
                 detail=f"Paiement {result.get('provider')} {result.get('status')}",
+            )
+    return result
+
+
+@router.post("/payout")
+async def create_payout(
+    payload: PayoutCreate,
+    actor: str = Depends(require_admin),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    """Décaissement : envoi de fonds à un bénéficiaire Mobile Money.
+
+    Comme tout paiement, il exige `confirm=true` (validation humaine explicite).
+    Le fournisseur est choisi par `provider` (seuls ceux qui déclarent la capacité
+    « payout », ex. SasPay, savent l'exécuter). Le rejeu avec la même clé
+    d'idempotence ne crée jamais un second décaissement.
+    """
+    key = str(idempotency_key or "").strip()
+    with connect() as db:
+        if key:
+            existing = payments.get_by_idempotency_key(db, key)
+            if existing is not None:
+                return {**existing, "replayed": True}
+        tool = tools.get_tool(db, "tool-payment")
+        if tool is None:
+            raise HTTPException(404, "Outil de paiement introuvable.")
+        params = {
+            "amount": payload.amount,
+            "currency": payload.currency,
+            "confirm": payload.confirm,
+            "provider": payload.provider,
+            "mode": "payout",
+            "account": payload.account,
+            "detail": payload.detail,
+            "phone": payload.phone,
+            "country": payload.country,
+            "network": payload.network,
+            "name": payload.name,
+            "msisdn": payload.msisdn,
+            "idempotency_key": key,
+        }
+        try:
+            result = await tool_runtime.run_tool(db, tool, params, actor=actor, origin="api")
+        except tool_runtime.ToolDenied as error:
+            raise HTTPException(403, str(error)) from error
+        except tool_runtime.ToolError as error:
+            raise HTTPException(400, str(error)) from error
+        if result.get("status") == "requires_human_validation":
+            return result
+        payment_id = result.get("id")
+        if payment_id:
+            payments.record_payment(
+                db,
+                str(payment_id),
+                payload.amount,
+                payload.currency,
+                str(result.get("status") or "processing"),
+                str(result.get("detail") or payload.detail),
+                provider=str(result.get("provider") or payload.provider or "saspay"),
+                mode="payout",
+                idempotency_key=key,
+            )
+            operations.log(
+                db,
+                actor=actor,
+                action="payment.payout",
+                target_type="payment",
+                target_id=str(payment_id),
+                detail=f"Décaissement {result.get('provider')} {result.get('status')}",
             )
     return result
 

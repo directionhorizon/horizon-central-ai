@@ -19,6 +19,7 @@ from typing import Any, Mapping
 MODE_INTENT = "intent"      # intention de paiement (débit côté fournisseur)
 MODE_CHECKOUT = "checkout"  # page de paiement hébergée (lien à ouvrir)
 MODE_SETUP = "setup"        # enregistrement d'un moyen de paiement (sans débit)
+MODE_PAYOUT = "payout"      # décaissement (envoi de fonds à un bénéficiaire)
 
 #: Devises sans décimale : le montant est déjà en unité entière (FCFA, yen…).
 #: Partagé par les adaptateurs pour éviter deux définitions divergentes.
@@ -65,6 +66,32 @@ class PaymentRequest:
     def decimal_amount(self) -> str:
         """Montant en unité majeure, format « 10.00 » (PayPal, Mollie)."""
         return f"{self.amount / 100:.2f}"
+
+
+@dataclass(frozen=True)
+class PayoutRequest:
+    """Demande de décaissement normalisée (envoi à un bénéficiaire).
+
+    Un décaissement est l'inverse d'un paiement : les fonds partent du solde du
+    marchand vers un bénéficiaire (numéro Mobile Money). Les champs suivent la
+    réalité des réseaux locaux (pays + opérateur) sans dépendre d'un fournisseur.
+    """
+
+    amount: int
+    currency: str = "xaf"
+    #: Numéro du bénéficiaire, format international (ex. « +237677889900 »).
+    phone: str = ""
+    #: Code pays ISO2 du bénéficiaire (ex. « CG », « CM ») — devise à accorder.
+    country: str = ""
+    #: Réseau / méthode Mobile Money (ex. « mtn_cm », « airtel_cm »).
+    network: str = ""
+    #: Nom du bénéficiaire (facultatif, repris par certains fournisseurs).
+    name: str = ""
+    #: Numéro local (MSISDN, ex. « 677889900 »). Déduit du numéro international
+    #: si laissé vide.
+    msisdn: str = ""
+    detail: str = ""
+    idempotency_key: str = ""
 
 
 @dataclass
@@ -127,6 +154,20 @@ class PaymentProvider(ABC):
         """Rembourse un paiement. Refus honnête si l'adaptateur ne le gère pas."""
         raise ProviderError(
             f"Le fournisseur « {self.label} » ne gère pas encore les remboursements."
+        )
+
+    async def payout(
+        self,
+        request: PayoutRequest,
+        credentials: Mapping[str, str],
+    ) -> PaymentResult:
+        """Envoie des fonds à un bénéficiaire. Refus honnête par défaut.
+
+        Un adaptateur qui ne gère pas le décaissement ne doit jamais fabriquer de
+        résultat : il lève une erreur explicite que l'appelant rapporte telle quelle.
+        """
+        raise ProviderError(
+            f"Le fournisseur « {self.label} » ne gère pas encore le décaissement."
         )
 
     def verify_webhook(
