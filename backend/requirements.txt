@@ -5,3 +5,5 @@ python-dotenv==1.2.4
 httpx==0.28.1
 pypdf==7.1.1
 ddgs==9.16.1
+
+cryptography==50.0.2  # signature RS256 des jetons de compte de service (acces Google hors consentement)
