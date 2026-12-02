@@ -164,6 +164,32 @@ def test_route_reconcile_repond(client, monkeypatch):
     assert body["checked"] == 0
 
 
+def test_worker_reconciliation_desactive_par_defaut(monkeypatch):
+    """Le worker est désactivé par défaut et rend la main immédiatement."""
+    import asyncio
+
+    from horizon import reconcile_worker
+
+    monkeypatch.delenv("HORIZON_RECONCILE_AUTO", raising=False)
+    assert reconcile_worker.status()["auto_enabled"] is False
+    asyncio.run(reconcile_worker.run_loop())  # ne bloque jamais quand désactivé
+
+
+def test_worker_reconciliation_intervalle_borne(monkeypatch):
+    from horizon import reconcile_worker
+
+    monkeypatch.setenv("HORIZON_RECONCILE_INTERVAL_S", "5")
+    assert reconcile_worker._interval() == 60.0  # borne basse
+    monkeypatch.setenv("HORIZON_RECONCILE_INTERVAL_S", "99999")
+    assert reconcile_worker._interval() == 3600.0  # borne haute
+
+
+def test_route_reconcile_status(client):
+    response = client.get("/api/v1/payments/reconcile/status")
+    assert response.status_code == 200
+    assert "auto_enabled" in response.json()
+
+
 class _FakeResponse:
     def __init__(self, payload, status_code=200):
         self._payload = payload

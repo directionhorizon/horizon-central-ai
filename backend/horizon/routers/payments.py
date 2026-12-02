@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
-from .. import payment_providers, reconcile, tool_runtime
+from .. import payment_providers, reconcile, reconcile_worker, tool_runtime
 from ..auth import require_admin
 from ..db import connect
 from ..models import PaymentCreate, PayoutCreate, RefundCreate
@@ -198,6 +198,12 @@ async def reconcile_all(limit: int = 50, actor: str = Depends(require_admin)):
     fournisseur et aligne le statut local (sans jamais régresser).
     """
     return await reconcile.reconcile_pending(limit=limit, actor=actor)
+
+
+@router.get("/reconcile/status")
+def reconcile_status():
+    """État du worker de réconciliation automatique (aucun secret exposé)."""
+    return reconcile_worker.status()
 
 
 @router.get("/events")

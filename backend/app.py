@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from horizon import llm as llm_adapter
 from horizon import mayela_feed
 from horizon import payment_providers
+from horizon import reconcile_worker
 from horizon import scheduler
 from horizon import sync_worker
 from horizon import tool_runtime
@@ -86,12 +87,13 @@ async def lifespan(_: FastAPI):
     # pour l'activer). Le démarrage n'est jamais bloqué par le réseau.
     worker = asyncio.create_task(sync_worker.run_loop())
     planner = asyncio.create_task(scheduler.run_loop())
+    reconciler = asyncio.create_task(reconcile_worker.run_loop())
     try:
         yield
     finally:
-        for task in (worker, planner):
+        for task in (worker, planner, reconciler):
             task.cancel()
-        for task in (worker, planner):
+        for task in (worker, planner, reconciler):
             try:
                 await task
             except asyncio.CancelledError:
