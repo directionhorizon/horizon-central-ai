@@ -55,7 +55,7 @@ const pages = [
   { id: 'payments' as const, path: '/payments', label: 'Paiements', icon: CreditCard },
   { id: 'memory' as const, path: '/memory', label: 'Mémoire & connaissance', icon: Database },
   { id: 'production-lines' as const, path: '/production-lines', label: 'Lignes de production', icon: Factory },
-  { id: 'monitor' as const, path: '/monitor', label: 'Supervision', icon: Activity },
+  { id: 'monitor' as const, path: '/monitor', label: 'Diagnostic', icon: Activity },
   { id: 'sync' as const, path: '/sync', label: 'Synchronisation', icon: Cloud },
 ];
 

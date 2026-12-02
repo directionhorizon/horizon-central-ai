@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { integrationsApi } from '../../api/integrations';
 import { modelsApi } from '../../api/models';
+import { PageHeader } from '../../components/PageHeader';
 import { describeApiError } from '../../api/errors';
 import { useConnections, type ToolConnection } from '../../shared/ConnectionsContext';
 import type {
@@ -289,25 +290,22 @@ export function Integrations() {
 
   return (
     <div className="min-h-screen bg-[#090c13] text-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-cyan-300">
-            HORIZON CENTRAL AI / INTÉGRATIONS
-          </p>
-          <h1 className="mt-1 text-lg font-semibold tracking-tight">Connexions et intégrations</h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Orchestrateurs, applications, fournisseurs IA, MCP, API, machines, stockage, communication.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" className="hz-btn" onClick={() => void refresh()}>
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Actualiser
-          </button>
-          <button type="button" className="hz-btn hz-btn--primary" onClick={() => setShowForm((value) => !value)}>
-            <Plus size={12} /> Nouvelle connexion
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="HORIZON CENTRAL AI · CONNEXIONS"
+        title="Connexions et intégrations"
+        subtitle="Les connecteurs : applications locales et services en ligne (OAuth, API, MCP, machines, stockage, communication). Les fournisseurs IA ne se gèrent pas ici mais dans Modèles, seul titulaire de ce domaine."
+        mark
+        actions={
+          <>
+            <button type="button" className="hz-btn" onClick={() => void refresh()}>
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Actualiser
+            </button>
+            <button type="button" className="hz-btn hz-btn--primary" onClick={() => setShowForm((value) => !value)}>
+              <Plus size={12} /> Nouvelle connexion
+            </button>
+          </>
+        }
+      />
 
       <div className="mx-auto max-w-[1400px] space-y-4 p-5">
         {error && (

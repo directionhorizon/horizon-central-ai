@@ -5,6 +5,7 @@ import { orchestratorsApi } from '../../api/orchestrators';
 import { integrationsApi } from '../../api/integrations';
 import { agentsApi } from '../../api/agents';
 import { describeApiError } from '../../api/errors';
+import { PageHeader } from '../../components/PageHeader';
 import type { Agent, Integration, Orchestrator, SkillSummary } from '../../api/entities';
 
 /**
@@ -80,30 +81,25 @@ export const AgentsToolsCatalog = () => {
   return (
     <div className="min-h-screen bg-[#0A0B10] text-slate-100">
       <div className="mx-auto w-full max-w-[1500px] px-6 py-8 lg:px-10">
-        <header className="mb-6">
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-400">
-            <Boxes size={14} /> Outils, agents et services
-          </div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-white">
-            Ce que HORIZON peut réellement mobiliser
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-            Cet espace répond à une seule question : <strong>quels agents et quels services sont
-            réellement déclarés et joignables</strong>. Les listes viennent du moteur ; chaque domaine
-            dispose de sa propre page pour l’ajout, la modification et le test.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="hz-btn" onClick={() => void load()}>
-              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Actualiser
-            </button>
-            <button type="button" className="hz-btn" onClick={() => navigate('/orchestrators')}>
-              <Network size={12} /> Gérer les orchestrateurs
-            </button>
-            <button type="button" className="hz-btn" onClick={() => navigate('/integrations')}>
-              <Plug size={12} /> Gérer les connexions
-            </button>
-          </div>
-        </header>
+        <PageHeader
+          eyebrow="HORIZON CENTRAL AI · AGENTS & OUTILS"
+          title="Ce que HORIZON peut réellement mobiliser"
+          subtitle="Quels agents et quels services sont réellement déclarés et joignables — les listes viennent du moteur. Les compétences s’y lisent, mais s’attribuent dans Compétences."
+          mark
+          actions={
+            <>
+              <button type="button" className="hz-btn" onClick={() => void load()}>
+                <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Actualiser
+              </button>
+              <button type="button" className="hz-btn" onClick={() => navigate('/orchestrators')}>
+                <Network size={12} /> Gérer les orchestrateurs
+              </button>
+              <button type="button" className="hz-btn" onClick={() => navigate('/integrations')}>
+                <Plug size={12} /> Gérer les connexions
+              </button>
+            </>
+          }
+        />
 
         {error && <p className="hz-hint mb-4 text-amber-200">{error}</p>}
 

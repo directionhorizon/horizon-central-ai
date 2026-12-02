@@ -7,6 +7,7 @@ import { skillsApi } from '../../api/skills';
 import { describeApiError } from '../../api/errors';
 import type { Orchestrator, ProjectSummary, SkillSummary } from '../../api/entities';
 import { MissionWorkflow } from '../../components/MissionWorkflow';
+import { PageHeader } from '../../components/PageHeader';
 
 const healthStyle: Record<string, string> = {
   available: 'bg-emerald-400/10 text-emerald-300',
@@ -170,20 +171,12 @@ export const OrchestratorRegistry = () => {
     <div className="min-h-screen bg-[#0A0B10] text-slate-100">
       <div className="mx-auto min-h-screen w-full max-w-[1500px]">
         <div className="mx-auto max-w-[1500px] px-8 py-8 lg:px-10">
-          <header className="mb-8">
-            <div className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-400">
-              <Network size={14} /> Registre des orchestrateurs
-            </div>
-            <h1 className="text-4xl font-semibold tracking-[-0.04em] text-white">Orchestrateurs</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-              Les orchestrateurs enregistrés, les compétences de leurs agents (réunion), leurs projets et leur disponibilité
-              vérifiée par un appel réel. Aucune donnée de démonstration sur cette page.
-            </p>
-            <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-500">
-              Un orchestrateur exécute des enchaînements de tâches. Les services et applications externes
-              (Gmail, Drive, GitHub…) se déclarent dans <span className="text-slate-300">Connexions</span>.
-            </p>
-          </header>
+          <PageHeader
+            eyebrow="HORIZON CENTRAL AI · ORCHESTRATION"
+            title="Systèmes d’orchestration"
+            subtitle="Le registre des systèmes : ce qui est enregistré, leurs agents, leurs projets, et une disponibilité vérifiée par un appel réel. Les applications et services externes (Gmail, Drive, GitHub…) se déclarent dans Connexions ; les compétences s’attribuent dans Compétences."
+            mark
+          />
 
           <div className="mb-8">
             <MissionWorkflow />

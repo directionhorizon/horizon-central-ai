@@ -3,6 +3,7 @@ import { Activity, AlertTriangle, CheckCircle2, Cpu, Database, HardDrive, ListCh
 import { systemApi } from '../../api/system';
 import { describeApiError } from '../../api/errors';
 import type { OperationEntry, SystemMetrics, SystemStatus } from '../../api/entities';
+import { PageHeader } from '../../components/PageHeader';
 
 const pct = (value: number | null | undefined) =>
   typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)} %` : '—';
@@ -58,20 +59,16 @@ export const SystemMonitorLive = () => {
 
   return (
     <div className="min-h-screen bg-[#090c13] text-slate-100">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-6 py-5">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-cyan-300">HORIZON / OPERATIONS</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">System Monitor</h1>
-          <p className="mt-1 text-sm text-slate-500">Mesures réelles collectées par le backend local</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Actualiser
-        </button>
-      </header>
+      <PageHeader
+        eyebrow="HORIZON CENTRAL AI · MESURES & JOURNAL"
+        title="Diagnostic du moteur"
+        subtitle="Mesures et journal réels du moteur local : processeur, mémoire, disque, base, opérations. Le pilotage de la situation se lit dans le Cockpit."
+        actions={
+          <button type="button" className="hz-btn" onClick={() => void refresh()}>
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Actualiser
+          </button>
+        }
+      />
       <div className="mx-auto max-w-[1400px] space-y-6 p-5 sm:p-7">
         {error && (
           <div className="flex items-start gap-3 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-4">

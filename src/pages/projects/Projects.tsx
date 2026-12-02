@@ -7,6 +7,7 @@ import { describeApiError } from '../../api/errors';
 import type { Mission, ProjectDetail, ProjectSummary, StepStatus } from '../../api/entities';
 import { ProjectOverview } from '../../components/ProjectOverview';
 import { ExecutionView } from '../../components/ExecutionView';
+import { PageHeader } from '../../components/PageHeader';
 
 const statusStyle: Record<string, string> = {
   active: 'bg-emerald-400/10 text-emerald-300',
@@ -157,15 +158,12 @@ export const Projects = () => {
   return (
     <div className="min-h-screen bg-[#0a0b10] text-slate-100">
       <div className="mx-auto w-full max-w-[1500px] px-5 pb-14 pt-8 sm:px-8 lg:px-10">
-        <header className="mb-7 border-b border-white/[0.07] pb-6">
-          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-cyan-400">
-            <FolderKanban size={14} /> Projets &amp; missions
-          </div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-white">Project Manager</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-            Projets réels, missions réelles, persistés en base. Chaque chiffre affiché provient du backend : aucune valeur de démonstration.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="HORIZON CENTRAL AI · PROJETS & MISSIONS"
+          title="Projets &amp; missions"
+          subtitle="Le seul endroit où l’on crée, planifie et suit projets et missions. Chaque chiffre provient du moteur : aucune valeur de démonstration, et aucun autre espace ne crée de mission."
+          mark
+        />
 
         <div className="mb-6">
           <ProjectOverview />
