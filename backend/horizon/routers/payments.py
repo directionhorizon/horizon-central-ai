@@ -19,10 +19,33 @@ router = APIRouter(prefix="/api/v1/payments", tags=["payments"])
 
 
 @router.get("")
-def list_payments(limit: int = 100):
+def list_payments(
+    limit: int = 100,
+    provider: str = "",
+    mode: str = "",
+    status: str = "",
+):
+    """Liste les paiements ; filtres facultatifs par fournisseur, mode ou statut."""
     with connect() as db:
-        items = payments.list_payments(db, limit=limit)
+        items = payments.list_payments(
+            db,
+            limit=limit,
+            provider=provider or None,
+            mode=mode or None,
+            status=status or None,
+        )
     return {"items": items}
+
+
+@router.get("/stats")
+def payment_stats():
+    """Synthèse par fournisseur : nombre, statuts, modes, montants par devise.
+
+    Suivi multi-fournisseurs sans secret : chaque fournisseur (Stripe, SasPay…)
+    expose son propre décompte ; les montants restent séparés par devise.
+    """
+    with connect() as db:
+        return payments.stats(db)
 
 
 @router.get("/providers")

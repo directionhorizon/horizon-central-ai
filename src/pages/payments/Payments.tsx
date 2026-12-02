@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, CreditCard, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { paymentsApi } from '../../api/payments';
-import type { Payment, PaymentEvent, PaymentProvider } from '../../api/payments';
+import type { Payment, PaymentEvent, PaymentProvider, PaymentProviderStat } from '../../api/payments';
 import { describeApiError } from '../../api/errors';
 
 /**
@@ -52,18 +52,20 @@ export const Payments = () => {
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [events, setEvents] = useState<PaymentEvent[]>([]);
   const [refunding, setRefunding] = useState<string | null>(null);
+  const [filterProvider, setFilterProvider] = useState('');
+  const [stats, setStats] = useState<PaymentProviderStat[]>([]);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const response = await paymentsApi.list();
+      const response = await paymentsApi.list(filterProvider || undefined);
       setItems(response.items ?? []);
     } catch (caught) {
       setError(describeApiError(caught));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filterProvider]);
 
   useEffect(() => {
     void load();
@@ -100,6 +102,22 @@ export const Payments = () => {
       alive = false;
     };
   }, []);
+
+  // Synthèse par fournisseur : rechargée à chaque changement de la liste.
+  useEffect(() => {
+    let alive = true;
+    paymentsApi
+      .stats()
+      .then((response) => {
+        if (alive) setStats(response.providers ?? []);
+      })
+      .catch(() => {
+        /* la synthèse ne doit pas bloquer la page */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [items]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -171,7 +189,7 @@ export const Payments = () => {
             <CreditCard size={16} /> Paiements
           </h1>
           <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-            Création multi-fournisseurs (Stripe, PayPal, Mollie, MoneyFusion). La validation humaine est obligatoire.
+            Création multi-fournisseurs (SasPay, Stripe, PayPal, Mollie, MoneyFusion) et suivi par fournisseur. La validation humaine est obligatoire.
           </p>
         </div>
         <button type="button" className="hz-btn hz-btn--ghost" onClick={() => void load()}>
@@ -308,10 +326,59 @@ export const Payments = () => {
         </form>
       </section>
 
+      {stats.length > 0 && (
+        <section className="hz-panel p-0">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+            <p className="hz-eyebrow">Synthèse par fournisseur</p>
+            <span className="text-[11px] text-[var(--muted-foreground)]">{stats.length}</span>
+          </div>
+          <ul className="divide-y divide-[var(--border)]">
+            {stats.map((entry) => (
+              <li key={entry.provider} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                <span className="text-xs font-medium text-[var(--foreground)]">{entry.provider}</span>
+                <span className="text-[11px] text-[var(--muted-foreground)]">{entry.count} op.</span>
+                {Object.entries(entry.by_mode).map(([entryMode, count]) => (
+                  <span
+                    key={entryMode}
+                    className="rounded-full bg-[var(--hover)] px-2 py-0.5 text-[10px] text-[var(--foreground)]"
+                  >
+                    {entryMode} : {count}
+                  </span>
+                ))}
+                {Object.entries(entry.amounts).map(([cur, total]) => (
+                  <span key={cur} className="text-[11px] text-[var(--muted-foreground)]">
+                    {formatAmount(total, cur)}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  className="ml-auto text-[10px] text-cyan-300 underline"
+                  onClick={() => setFilterProvider(entry.provider)}
+                >
+                  Filtrer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="hz-panel p-0">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-3">
           <p className="hz-eyebrow">Paiements enregistrés</p>
-          <span className="text-[11px] text-[var(--muted-foreground)]">{items.length}</span>
+          <select
+            value={filterProvider}
+            onChange={(event) => setFilterProvider(event.target.value)}
+            className="rounded-md border border-[var(--border)] bg-black/30 px-2 py-1 text-[11px] text-[var(--foreground)]"
+          >
+            <option value="">Tous fournisseurs</option>
+            {providers.map((item) => (
+              <option key={item.kind} value={item.kind}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          <span className="ml-auto text-[11px] text-[var(--muted-foreground)]">{items.length}</span>
         </div>
         {loading ? (
           <p className="p-4 text-xs text-[var(--muted-foreground)]">Chargement…</p>

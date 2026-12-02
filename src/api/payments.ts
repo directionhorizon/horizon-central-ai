@@ -32,6 +32,20 @@ export interface PaymentProvidersResponse {
   default: string;
 }
 
+/** Synthèse par fournisseur (suivi multi-fournisseurs, sans secret). */
+export interface PaymentProviderStat {
+  provider: string;
+  count: number;
+  by_status: Record<string, number>;
+  by_mode: Record<string, number>;
+  amounts: Record<string, number>;
+}
+
+export interface PaymentStatsResponse {
+  providers: PaymentProviderStat[];
+  total: number;
+}
+
 export interface CreatePaymentInput {
   amount: number;
   currency?: string;
@@ -72,10 +86,16 @@ export interface PaymentResult {
 }
 
 export const paymentsApi = {
-  list: (): Promise<PaymentListResponse> =>
-    http.requestWithRetry<PaymentListResponse>(API_ROUTES.payments),
+  list: (provider?: string): Promise<PaymentListResponse> =>
+    http.requestWithRetry<PaymentListResponse>(
+      provider
+        ? `${API_ROUTES.payments}?provider=${encodeURIComponent(provider)}`
+        : API_ROUTES.payments,
+    ),
   providers: (): Promise<PaymentProvidersResponse> =>
     http.requestWithRetry<PaymentProvidersResponse>(API_ROUTES.paymentProviders),
+  stats: (): Promise<PaymentStatsResponse> =>
+    http.requestWithRetry<PaymentStatsResponse>(API_ROUTES.paymentStats),
   create: (input: CreatePaymentInput, idempotencyKey?: string): Promise<PaymentResult> =>
     http.request<PaymentResult>(API_ROUTES.payments, {
       method: 'POST',

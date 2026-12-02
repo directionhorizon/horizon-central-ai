@@ -12,11 +12,70 @@ FIELDS = (
 )
 
 
-def list_payments(db: sqlite3.Connection, limit: int = 100) -> list[dict[str, Any]]:
-    rows = db.execute(
-        f"SELECT {FIELDS} FROM payments ORDER BY created_at DESC LIMIT ?", (limit,)
-    ).fetchall()
+def list_payments(
+    db: sqlite3.Connection,
+    limit: int = 100,
+    *,
+    provider: str | None = None,
+    mode: str | None = None,
+    status: str | None = None,
+) -> list[dict[str, Any]]:
+    """Liste les paiements, avec filtres facultatifs (fournisseur, mode, statut).
+
+    Permet de suivre les transactions **par fournisseur** sans exposer de secret.
+    """
+    query = f"SELECT {FIELDS} FROM payments"
+    clauses: list[str] = []
+    params: list[Any] = []
+    if provider:
+        clauses.append("provider=?")
+        params.append(provider)
+    if mode:
+        clauses.append("mode=?")
+        params.append(mode)
+    if status:
+        clauses.append("status=?")
+        params.append(status)
+    if clauses:
+        query += " WHERE " + " AND ".join(clauses)
+    query += " ORDER BY created_at DESC LIMIT ?"
+    params.append(limit)
+    rows = db.execute(query, tuple(params)).fetchall()
     return [dict(row) for row in rows]
+
+
+def stats(db: sqlite3.Connection) -> dict[str, Any]:
+    """Synthèse par fournisseur : nombre, modes, statuts et montants par devise.
+
+    Les montants de devises différentes ne sont **jamais** additionnés : chaque
+    fournisseur expose un total par devise. Aucune donnée sensible n'est incluse.
+    """
+    rows = db.execute(
+        "SELECT provider, currency, status, mode, COUNT(*) AS n, "
+        "COALESCE(SUM(amount), 0) AS total FROM payments "
+        "GROUP BY provider, currency, status, mode"
+    ).fetchall()
+    providers: dict[str, dict[str, Any]] = {}
+    total = 0
+    for row in rows:
+        name = str(row["provider"] or "inconnu")
+        entry = providers.setdefault(
+            name,
+            {"provider": name, "count": 0, "by_status": {}, "by_mode": {}, "amounts": {}},
+        )
+        count = int(row["n"])
+        entry["count"] += count
+        total += count
+        state = str(row["status"] or "")
+        entry["by_status"][state] = entry["by_status"].get(state, 0) + count
+        kind = str(row["mode"] or "")
+        entry["by_mode"][kind] = entry["by_mode"].get(kind, 0) + count
+        currency = str(row["currency"] or "")
+        entry["amounts"][currency] = entry["amounts"].get(currency, 0) + int(row["total"])
+    return {
+        "providers": sorted(providers.values(), key=lambda item: item["provider"]),
+        "total": total,
+    }
 
 
 def get_payment(db: sqlite3.Connection, payment_id: str) -> dict[str, Any] | None:

@@ -57,8 +57,13 @@ def providers() -> list[PaymentProvider]:
 
 
 def default_provider() -> str:
-    """Fournisseur par défaut, choisi par configuration (jamais codé en dur)."""
-    return (os.getenv("HORIZON_PAYMENT_PROVIDER") or "stripe").strip().lower()
+    """Fournisseur par défaut, choisi par configuration (jamais codé en dur).
+
+    Défaut actuel : `saspay` (Mobile Money, Afrique centrale). Surchargeable par
+    la variable d'environnement `HORIZON_PAYMENT_PROVIDER` — un seul nom, jamais
+    de secret.
+    """
+    return (os.getenv("HORIZON_PAYMENT_PROVIDER") or "saspay").strip().lower()
 
 
 def _env_reader(name: str) -> str:

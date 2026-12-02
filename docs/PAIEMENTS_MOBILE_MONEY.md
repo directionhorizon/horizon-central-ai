@@ -54,9 +54,20 @@ HORIZON_SASPAY_WEBHOOK_SECRET   # affiché une seule fois à la création du web
 HORIZON_SASPAY_BASE_URL         # vide = production ; sandbox-api.saspay.me/api/v1 = test
 ```
 
-HORIZON expose deux routes (validation humaine `confirm=true` obligatoire) :
-`POST /api/v1/payments` (encaissement) et `POST /api/v1/payments/payout`
-(décaissement — seuls les adaptateurs déclarant la capacité « payout », ex. SasPay).
+HORIZON expose ces routes (validation humaine `confirm=true` obligatoire pour les
+opérations qui déplacent de l'argent) :
+
+- `POST /api/v1/payments` — encaissement ;
+- `POST /api/v1/payments/payout` — décaissement Mobile Money (adaptateurs à
+  capacité « payout », ex. SasPay) ;
+- `GET /api/v1/payments?provider=…` — suivi par fournisseur (filtre facultatif) ;
+- `GET /api/v1/payments/stats` — synthèse par fournisseur (nombre, modes,
+  montants par devise — jamais additionnés entre devises) ;
+- `GET /api/v1/payments/providers` — registre ouvert et état de configuration.
+
+Plusieurs fournisseurs coexistent ; leurs transactions sont suivies
+**séparément** (colonne `provider`) et regroupées par la route `/stats`.
+Fournisseur par défaut : `HORIZON_PAYMENT_PROVIDER` (défaut : `saspay`).
 
 Décaissement SasPay — prérequis réels : clé API scopée `PAYOUT` ou `BOTH`,
 **IP du serveur whitelistée** côté SasPay (sinon `403 ip_not_whitelisted`), et

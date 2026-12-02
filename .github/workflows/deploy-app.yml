@@ -81,6 +81,8 @@ jobs:
           HORIZON_SASPAY_API_KEY: ${{ secrets.HORIZON_SASPAY_API_KEY }}
           HORIZON_SASPAY_WEBHOOK_SECRET: ${{ secrets.HORIZON_SASPAY_WEBHOOK_SECRET }}
           HORIZON_SASPAY_BASE_URL: ${{ secrets.HORIZON_SASPAY_BASE_URL }}
+          # Fournisseur de paiement par defaut (registre ouvert) : saspay | stripe | paypal | mollie | moneyfusion.
+          HORIZON_PAYMENT_PROVIDER: ${{ secrets.HORIZON_PAYMENT_PROVIDER }}
           # Generation d'images (service compatible /images/generations).
           HORIZON_IMAGE_BASE_URL: ${{ secrets.HORIZON_IMAGE_BASE_URL }}
           HORIZON_IMAGE_API_KEY: ${{ secrets.HORIZON_IMAGE_API_KEY }}
@@ -88,7 +90,7 @@ jobs:
           # Synchronisation automatique : active le worker de fond (non sensible).
           HORIZON_SYNC_AUTO: "1"
         run: |
-          PAYLOAD=$(python3 -c "import base64,json,os;keys=['HORIZON_ADMIN_TOKEN','HORIZON_LLM_API_KEY','HORIZON_GEMINI_API_KEY','HORIZON_OWNER_EMAIL','HORIZON_CORS_ORIGINS','HORIZON_GOOGLE_CLIENT_ID','HORIZON_GOOGLE_CLIENT_SECRET','HORIZON_GOOGLE_REDIRECT_URI','HORIZON_META_APP_ID','HORIZON_META_APP_SECRET','HORIZON_TIKTOK_CLIENT_KEY','HORIZON_TIKTOK_CLIENT_SECRET','HORIZON_GOOGLE_SCOPES','HORIZON_META_SCOPES','HORIZON_TIKTOK_SCOPES','HORIZON_SMTP_HOST','HORIZON_SMTP_PORT','HORIZON_SMTP_SECURITY','HORIZON_SMTP_USER','HORIZON_SMTP_PASSWORD','HORIZON_SMTP_FROM','HORIZON_SESSION_TTL_S','HORIZON_STRIPE_SECRET_KEY','HORIZON_SASPAY_API_KEY','HORIZON_SASPAY_WEBHOOK_SECRET','HORIZON_SASPAY_BASE_URL','HORIZON_IMAGE_BASE_URL','HORIZON_IMAGE_API_KEY','HORIZON_IMAGE_MODEL','HORIZON_SYNC_AUTO'];print(base64.b64encode(json.dumps({k:os.environ.get(k,'') for k in keys}).encode()).decode())")
+          PAYLOAD=$(python3 -c "import base64,json,os;keys=['HORIZON_ADMIN_TOKEN','HORIZON_LLM_API_KEY','HORIZON_GEMINI_API_KEY','HORIZON_OWNER_EMAIL','HORIZON_CORS_ORIGINS','HORIZON_GOOGLE_CLIENT_ID','HORIZON_GOOGLE_CLIENT_SECRET','HORIZON_GOOGLE_REDIRECT_URI','HORIZON_META_APP_ID','HORIZON_META_APP_SECRET','HORIZON_TIKTOK_CLIENT_KEY','HORIZON_TIKTOK_CLIENT_SECRET','HORIZON_GOOGLE_SCOPES','HORIZON_META_SCOPES','HORIZON_TIKTOK_SCOPES','HORIZON_SMTP_HOST','HORIZON_SMTP_PORT','HORIZON_SMTP_SECURITY','HORIZON_SMTP_USER','HORIZON_SMTP_PASSWORD','HORIZON_SMTP_FROM','HORIZON_SESSION_TTL_S','HORIZON_STRIPE_SECRET_KEY','HORIZON_SASPAY_API_KEY','HORIZON_SASPAY_WEBHOOK_SECRET','HORIZON_SASPAY_BASE_URL','HORIZON_PAYMENT_PROVIDER','HORIZON_IMAGE_BASE_URL','HORIZON_IMAGE_API_KEY','HORIZON_IMAGE_MODEL','HORIZON_SYNC_AUTO'];print(base64.b64encode(json.dumps({k:os.environ.get(k,'') for k in keys}).encode()).decode())")
           ssh "root@vps126758.serveur-vps.net" \
             "cd /opt/horizon && git fetch origin main && git reset --hard origin/main && /opt/horizon/.venv/bin/pip install -q -r backend/requirements.txt && /opt/horizon/.venv/bin/python scripts/set_env.py backend/.env '$PAYLOAD' && systemctl restart horizon"
 

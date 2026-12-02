@@ -35,6 +35,48 @@ def test_registre_fournisseurs_ouvert(client):
         assert set(item["capabilities"]) <= {"intent", "checkout", "setup", "refund", "payout"}
 
 
+def test_fournisseur_par_defaut_est_configurable(monkeypatch):
+    """Le fournisseur par défaut est SasPay, et reste surchargeable par variable."""
+    from horizon import payment_providers
+
+    monkeypatch.delenv("HORIZON_PAYMENT_PROVIDER", raising=False)
+    assert payment_providers.default_provider() == "saspay"
+
+    monkeypatch.setenv("HORIZON_PAYMENT_PROVIDER", "stripe")
+    assert payment_providers.default_provider() == "stripe"
+
+
+def test_stats_par_fournisseur_agrege(client):
+    """La synthèse regroupe par fournisseur : nombre, modes, montants par devise."""
+    from horizon.db import connect
+    from horizon.repositories import payments as payments_repo
+
+    with connect() as db:
+        payments_repo.record_payment(db, "tp_x1", 1000, "xaf", "succeeded", provider="testprov_x", mode="checkout")
+        payments_repo.record_payment(db, "tp_x2", 2000, "xaf", "succeeded", provider="testprov_x", mode="payout")
+        payments_repo.record_payment(db, "tp_x3", 500, "eur", "failed", provider="testprov_x", mode="intent")
+        stats = payments_repo.stats(db)
+
+    entry = next(p for p in stats["providers"] if p["provider"] == "testprov_x")
+    assert entry["count"] == 3
+    assert entry["by_mode"] == {"checkout": 1, "payout": 1, "intent": 1}
+    # Les devises ne sont jamais additionnées entre elles.
+    assert entry["amounts"] == {"xaf": 3000, "eur": 500}
+
+
+def test_route_stats_repond(client):
+    response = client.get("/api/v1/payments/stats")
+    assert response.status_code == 200
+    body = response.json()
+    assert "providers" in body and "total" in body
+
+
+def test_liste_filtrable_par_fournisseur(client):
+    response = client.get("/api/v1/payments", params={"provider": "inexistant_zzz"})
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+
+
 class _FakeResponse:
     def __init__(self, payload, status_code=200):
         self._payload = payload

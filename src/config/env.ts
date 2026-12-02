@@ -120,6 +120,7 @@ export const API_ROUTES = {
   payments: '/api/v1/payments',
   payment: (id: string) => `/api/v1/payments/${encodeURIComponent(id)}`,
   paymentProviders: '/api/v1/payments/providers',
+  paymentStats: '/api/v1/payments/stats',
   paymentPayout: '/api/v1/payments/payout',
   paymentEvents: '/api/v1/payments/events',
   paymentRefund: (id: string) => `/api/v1/payments/${encodeURIComponent(id)}/refund`,
