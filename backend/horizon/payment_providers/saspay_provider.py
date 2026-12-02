@@ -340,6 +340,53 @@ class SasPayProvider(PaymentProvider):
             raw=data,
         )
 
+    async def verify(
+        self,
+        payment: Mapping[str, Any],
+        credentials: Mapping[str, str],
+    ) -> PaymentResult:
+        """État réel du paiement chez SasPay (source de vérité).
+
+        - décaissement : `GET /payouts/{id}/verify/` ;
+        - encaissement (checkout) : `GET /checkout-sessions/{id}/status/`.
+
+        Aucun secret n'est renvoyé ; seul le statut l'est. Un refus du fournisseur
+        remonte tel quel — jamais de statut inventé.
+        """
+        key = str(credentials.get(KEY_ENV) or os.getenv(KEY_ENV) or "").strip()
+        if not key:
+            raise ProviderError(
+                f"SasPay n'est pas configuré : clé absente ({KEY_ENV})."
+            )
+        identifier = str(payment.get("id") or "").strip()
+        if not identifier:
+            raise ProviderError("Identifiant de paiement requis pour vérifier l'état.")
+        mode = str(payment.get("mode") or "").strip().lower()
+        if mode == MODE_PAYOUT:
+            path = f"payouts/{identifier}/verify/"
+            status_map = PAYOUT_STATUS
+        else:
+            path = f"checkout-sessions/{identifier}/status/"
+            status_map = SESSION_STATUS
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(
+                f"{_base()}/{path}",
+                headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
+            )
+        payload = self._read(response)
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        raw_status = str(data.get("status") or "").strip().lower()
+        return PaymentResult(
+            provider=self.kind,
+            id=identifier,
+            status=status_map.get(raw_status, raw_status or "pending"),
+            amount=int(payment.get("amount") or 0),
+            currency=str(payment.get("currency") or "xaf").lower(),
+            mode=mode,
+            detail=f"Vérification SasPay : {raw_status or 'inconnu'}.",
+            raw=data,
+        )
+
     def verify_webhook(
         self, payload: bytes, headers: Mapping[str, str]
     ) -> dict[str, Any]:

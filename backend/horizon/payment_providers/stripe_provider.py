@@ -23,6 +23,20 @@ from .base import (
 
 API_BASE = "https://api.stripe.com/v1"
 
+#: Statuts Stripe (PaymentIntent et Checkout Session) -> statuts locaux HORIZON.
+STRIPE_STATUS = {
+    "succeeded": "succeeded",
+    "processing": "processing",
+    "requires_payment_method": "requires_payment_method",
+    "requires_action": "requires_action",
+    "requires_confirmation": "requires_confirmation",
+    "requires_capture": "requires_capture",
+    "canceled": "canceled",
+    "complete": "succeeded",   # Checkout Session payée
+    "expired": "canceled",     # Checkout Session expirée
+    "open": "pending",         # Checkout Session en attente
+}
+
 
 def _public_url(path: str = "/payments") -> str:
     base = (os.getenv("HORIZON_PUBLIC_URL") or "https://horizon.mayela-crm.com").rstrip("/")
@@ -169,6 +183,48 @@ class StripeProvider(PaymentProvider):
             currency=str(payload.get("currency") or "eur").lower(),
             mode="refund",
             detail=reason,
+            raw=payload,
+        )
+
+    async def verify(
+        self,
+        payment: Mapping[str, Any],
+        credentials: Mapping[str, str],
+    ) -> PaymentResult:
+        """État réel du paiement chez Stripe (source de vérité).
+
+        Gère les deux ressources créées par HORIZON : PaymentIntent
+        (`GET /payment_intents/{id}`) et Checkout Session (`GET /checkout/sessions/{id}`).
+        """
+        key = str(credentials.get("HORIZON_STRIPE_SECRET_KEY") or "").strip()
+        if not key:
+            raise ProviderError(
+                "Stripe n'est pas configuré : clé absente (HORIZON_STRIPE_SECRET_KEY)."
+            )
+        identifier = str(payment.get("id") or "").strip()
+        if not identifier:
+            raise ProviderError("Identifiant de paiement requis pour vérifier l'état.")
+        is_session = identifier.startswith("cs_")
+        resource = "checkout/sessions" if is_session else "payment_intents"
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(
+                f"{API_BASE}/{resource}/{identifier}", auth=(key, "")
+            )
+        payload = self._read(response, "Checkout Session" if is_session else "PaymentIntent")
+        raw_status = str(payload.get("status") or "").strip().lower()
+        return PaymentResult(
+            provider=self.kind,
+            id=identifier,
+            status=STRIPE_STATUS.get(raw_status, raw_status or "pending"),
+            amount=int(
+                payload.get("amount_total")
+                or payload.get("amount")
+                or payment.get("amount")
+                or 0
+            ),
+            currency=str(payload.get("currency") or payment.get("currency") or "eur").lower(),
+            mode=str(payment.get("mode") or "intent"),
+            detail=f"Vérification Stripe : {raw_status or 'inconnu'}.",
             raw=payload,
         )
 

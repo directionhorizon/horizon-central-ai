@@ -44,6 +44,26 @@ Couverture déclarée pour le Congo (`cg`) : **MTN MoMo**, **Airtel Money**. Fra
 | Idempotence des événements reçus et des décaissements (`Idempotency-Key`) | implémenté |
 | Remboursements | **non implémenté** — aucun endpoint public documenté ; l'adaptateur refuse honnêtement |
 
+## 4 bis. Réconciliation — le fournisseur est la source de vérité
+
+Un webhook est une **notification best-effort**, jamais une preuve. HORIZON
+interroge donc l'état **réel** d'un paiement chez son fournisseur et aligne le
+statut local :
+
+- `POST /api/v1/payments/{id}/sync` — réconcilie **un** paiement (SasPay :
+  `GET /payouts/{id}/verify/` ou `GET /checkout-sessions/{id}/status/` ; Stripe :
+  `GET /payment_intents/{id}` ou `GET /checkout/sessions/{id}`) ;
+- `POST /api/v1/payments/reconcile` — réconcilie **par lots** les paiements non
+  terminaux (filet de sécurité si un webhook se perd).
+
+Règles appliquées :
+
+- un fournisseur injoignable ou non vérifiable laisse le statut **inchangé**
+  (aucun succès fabriqué) ;
+- la **machine à états** refuse toute régression : un paiement `succeeded` ne peut
+  pas redevenir `pending` (webhook rejoué/hors ordre ignoré) ; seul un
+  remboursement (`succeeded → refunded`) est une sortie autorisée.
+
 ## 5. Configuration
 
 Variables d'environnement (noms uniquement ; aucune valeur n'est versionnée) :

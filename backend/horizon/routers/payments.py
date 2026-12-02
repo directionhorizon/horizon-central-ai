@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
-from .. import payment_providers, tool_runtime
+from .. import payment_providers, reconcile, tool_runtime
 from ..auth import require_admin
 from ..db import connect
 from ..models import PaymentCreate, PayoutCreate, RefundCreate
@@ -190,6 +190,16 @@ async def create_payout(
     return result
 
 
+@router.post("/reconcile")
+async def reconcile_all(limit: int = 50, actor: str = Depends(require_admin)):
+    """Réconcilie par lots les paiements **non terminaux** avec leur fournisseur.
+
+    Filet de sécurité quand un webhook se perd : interroge l'état réel chez le
+    fournisseur et aligne le statut local (sans jamais régresser).
+    """
+    return await reconcile.reconcile_pending(limit=limit, actor=actor)
+
+
 @router.get("/events")
 def list_payment_events(payment_id: str = "", limit: int = 100):
     """Journal des événements fournisseurs reçus (aucun secret exposé)."""
@@ -239,3 +249,18 @@ async def refund_payment(
             detail=f"Remboursement {refunded} {item.get('currency')} ({status})",
         )
     return result.as_dict()
+
+
+@router.post("/{payment_id}/sync")
+async def sync_payment_status(payment_id: str, actor: str = Depends(require_admin)):
+    """Réconcilie **un** paiement avec son fournisseur (source de vérité).
+
+    Le fournisseur est interrogé ; le statut local est aligné s'il a changé, sans
+    jamais faire régresser un paiement abouti. Un fournisseur injoignable laisse le
+    statut **inchangé** (aucun faux succès).
+    """
+    with connect() as db:
+        payment = payments.get_payment(db, payment_id)
+        if payment is None:
+            raise HTTPException(404, "Paiement introuvable.")
+        return await reconcile.sync_payment(db, payment, actor=actor)

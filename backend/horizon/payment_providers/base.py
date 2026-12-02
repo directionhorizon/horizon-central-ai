@@ -170,6 +170,21 @@ class PaymentProvider(ABC):
             f"Le fournisseur « {self.label} » ne gère pas encore le décaissement."
         )
 
+    async def verify(
+        self,
+        payment: Mapping[str, Any],
+        credentials: Mapping[str, str],
+    ) -> PaymentResult:
+        """Interroge l'état **réel** du paiement chez le fournisseur (source de vérité).
+
+        Refus honnête par défaut : un adaptateur qui ne sait pas interroger son
+        fournisseur ne doit jamais inventer un statut. Le fournisseur injoignable
+        laisse le statut local **inchangé**.
+        """
+        raise ProviderError(
+            f"Le fournisseur « {self.label} » ne gère pas la vérification d'état."
+        )
+
     def verify_webhook(
         self, payload: bytes, headers: Mapping[str, str]
     ) -> dict[str, Any]:

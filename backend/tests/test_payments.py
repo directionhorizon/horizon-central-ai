@@ -75,6 +75,95 @@ def test_liste_filtrable_par_fournisseur(client):
     assert response.json()["items"] == []
 
 
+def test_machine_a_etats_refuse_la_regression():
+    """Un paiement abouti ne peut pas régresser (webhook rejoué/hors ordre)."""
+    from horizon.repositories import payments as payments_repo
+
+    assert payments_repo.is_transition_allowed("succeeded", "succeeded") is True
+    assert payments_repo.is_transition_allowed("pending", "succeeded") is True
+    assert payments_repo.is_transition_allowed("succeeded", "pending") is False
+    assert payments_repo.is_transition_allowed("succeeded", "refunded") is True
+    assert payments_repo.is_transition_allowed("canceled", "succeeded") is False
+
+
+def test_update_status_ne_fait_pas_regresser(client):
+    from horizon.db import connect
+    from horizon.repositories import payments as payments_repo
+
+    with connect() as db:
+        payments_repo.record_payment(db, "sm_1", 1000, "eur", "succeeded", provider="stripe", mode="intent")
+        refused = payments_repo.update_status(db, "sm_1", "pending")
+        assert refused["status"] == "succeeded"  # régression refusée
+        ok = payments_repo.update_status(db, "sm_1", "refunded")
+        assert ok["status"] == "refunded"  # sortie contrôlée autorisée
+
+
+def test_reconcile_ignore_un_fournisseur_non_verifiable(client):
+    """Un fournisseur sans vérification laisse le statut inchangé (aucun faux succès)."""
+    import asyncio
+
+    from horizon import reconcile
+    from horizon.db import connect
+    from horizon.repositories import payments as payments_repo
+
+    with connect() as db:
+        payments_repo.record_payment(db, "rec_1", 1000, "eur", "pending", provider="moneyfusion", mode="checkout")
+        payment = payments_repo.get_payment(db, "rec_1")
+        report = asyncio.run(reconcile.sync_payment(db, payment, actor="test"))
+
+    assert report["status"] == "unsupported"
+    assert report["current"] == "pending"
+    assert report["changed"] is False
+
+
+def test_saspay_verify_mappe_le_statut(monkeypatch):
+    """La vérification SasPay traduit le statut fournisseur en statut local."""
+    import asyncio
+
+    from horizon.payment_providers import saspay_provider
+
+    monkeypatch.setenv("HORIZON_SASPAY_API_KEY", "sk_test_fake")
+    _FakeAsyncClient.response = {"success": True, "data": {"status": "PAID"}, "code": 200}
+    monkeypatch.setattr(saspay_provider.httpx, "AsyncClient", _FakeAsyncClient)
+    provider = saspay_provider.SasPayProvider()
+    result = asyncio.run(
+        provider.verify({"id": "cs_1", "mode": "checkout", "amount": 5000, "currency": "xaf"}, {})
+    )
+    assert result.status == "succeeded"
+    assert result.provider == "saspay"
+
+
+def test_route_sync_reconcilie_un_paiement(client, monkeypatch):
+    """POST /{id}/sync interroge le fournisseur et renvoie un compte-rendu."""
+    from horizon.db import connect
+    from horizon.payment_providers import saspay_provider
+    from horizon.repositories import payments as payments_repo
+
+    monkeypatch.setenv("HORIZON_SASPAY_API_KEY", "sk_test_fake")
+    _FakeAsyncClient.response = {"success": True, "data": {"status": "PENDING"}, "code": 200}
+    monkeypatch.setattr(saspay_provider.httpx, "AsyncClient", _FakeAsyncClient)
+    with connect() as db:
+        payments_repo.record_payment(db, "sync_1", 5000, "xaf", "pending", provider="saspay", mode="checkout")
+    response = client.post("/api/v1/payments/sync_1/sync")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["provider"] == "saspay"
+    assert body["current"] == "pending"
+    assert body["changed"] is False
+
+
+def test_route_reconcile_repond(client, monkeypatch):
+    """POST /reconcile traite un lot sans jamais toucher au réseau (liste contrôlée)."""
+    from horizon.repositories import payments as payments_repo
+
+    monkeypatch.setattr(payments_repo, "list_pending", lambda db, limit=50: [])
+    response = client.post("/api/v1/payments/reconcile", params={"limit": 10})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "completed"
+    assert body["checked"] == 0
+
+
 class _FakeResponse:
     def __init__(self, payload, status_code=200):
         self._payload = payload
@@ -97,6 +186,9 @@ class _FakeAsyncClient:
         return False
 
     async def post(self, url, **kwargs):
+        return _FakeResponse(_FakeAsyncClient.response)
+
+    async def get(self, url, **kwargs):
         return _FakeResponse(_FakeAsyncClient.response)
 
 

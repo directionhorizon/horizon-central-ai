@@ -52,6 +52,7 @@ export const Payments = () => {
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [events, setEvents] = useState<PaymentEvent[]>([]);
   const [refunding, setRefunding] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<string | null>(null);
   const [filterProvider, setFilterProvider] = useState('');
   const [stats, setStats] = useState<PaymentProviderStat[]>([]);
 
@@ -181,6 +182,25 @@ export const Payments = () => {
       setError(describeApiError(caught));
     } finally {
       setRefunding(null);
+    }
+  };
+
+  const verify = async (payment: Payment) => {
+    setSyncing(payment.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await paymentsApi.sync(payment.id);
+      setNotice(
+        `Vérification ${result.provider ?? ''} : ${result.previous} → ${result.current}` +
+          (result.changed ? ' (mis à jour)' : ' (inchangé)') +
+          (result.detail ? ` — ${result.detail}` : ''),
+      );
+      await load();
+    } catch (caught) {
+      setError(describeApiError(caught));
+    } finally {
+      setSyncing(null);
     }
   };
 
@@ -416,14 +436,24 @@ export const Payments = () => {
                 {payment.detail && (
                   <span className="text-[11px] text-[var(--muted-foreground)]">{payment.detail}</span>
                 )}
-                <button
-                  type="button"
-                  className="hz-btn hz-btn--ghost ml-auto"
-                  disabled={refunding === payment.id}
-                  onClick={() => void refund(payment)}
-                >
-                  {refunding === payment.id ? 'Remboursement…' : 'Rembourser'}
-                </button>
+                <span className="ml-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="hz-btn hz-btn--ghost"
+                    disabled={syncing === payment.id}
+                    onClick={() => void verify(payment)}
+                  >
+                    {syncing === payment.id ? 'Vérification…' : 'Vérifier'}
+                  </button>
+                  <button
+                    type="button"
+                    className="hz-btn hz-btn--ghost"
+                    disabled={refunding === payment.id}
+                    onClick={() => void refund(payment)}
+                  >
+                    {refunding === payment.id ? 'Remboursement…' : 'Rembourser'}
+                  </button>
+                </span>
                 <span className="text-[10px] text-[var(--muted-foreground)]">{payment.created_at}</span>
               </li>
             ))}

@@ -124,6 +124,8 @@ export const API_ROUTES = {
   paymentPayout: '/api/v1/payments/payout',
   paymentEvents: '/api/v1/payments/events',
   paymentRefund: (id: string) => `/api/v1/payments/${encodeURIComponent(id)}/refund`,
+  paymentSync: (id: string) => `/api/v1/payments/${encodeURIComponent(id)}/sync`,
+  paymentReconcile: '/api/v1/payments/reconcile',
 
   adminDiagnostics: '/api/v1/admin/diagnostics',
 } as const;

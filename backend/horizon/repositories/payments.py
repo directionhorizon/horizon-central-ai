@@ -154,15 +154,64 @@ def get_by_idempotency_key(
     return dict(row) if row else None
 
 
+#: Statuts terminaux : un paiement qui y est arrivé ne « régresse » plus.
+TERMINAL_STATUSES = frozenset(
+    {"succeeded", "failed", "canceled", "refunded", "partially_refunded"}
+)
+
+#: Sorties autorisées depuis un statut terminal (ex. un succès peut être remboursé).
+_TERMINAL_EXITS: dict[str, set[str]] = {
+    "succeeded": {"refunded", "partially_refunded"},
+}
+
+
+def is_transition_allowed(current: str, new: str) -> bool:
+    """Vrai si le passage de `current` à `new` ne constitue pas une régression.
+
+    - identique → vrai (idempotent) ;
+    - depuis un statut non terminal → tout est permis ;
+    - depuis un statut terminal → seulement une sortie contrôlée (remboursement).
+
+    Empêche qu'un webhook rejoué ou hors ordre ne fasse régresser un paiement abouti.
+    """
+    current = str(current or "").strip().lower()
+    new = str(new or "").strip().lower()
+    if not new or current == new:
+        return True
+    if current in TERMINAL_STATUSES:
+        return new in _TERMINAL_EXITS.get(current, set())
+    return True
+
+
 def update_status(
-    db: sqlite3.Connection, payment_id: str, status: str
+    db: sqlite3.Connection, payment_id: str, status: str, *, enforce: bool = True
 ) -> dict[str, Any] | None:
-    """Met à jour le statut local d'un paiement (webhook, remboursement)."""
-    db.execute(
-        "UPDATE payments SET status=? WHERE id=?", (str(status or ""), payment_id)
-    )
+    """Met à jour le statut local d'un paiement, en respectant la machine à états.
+
+    Rend la fiche à jour. Si la transition est refusée (départ d'un statut
+    terminal), la fiche est rendue **inchangée** : on ne fait jamais régresser un
+    paiement abouti. `enforce=False` force l'écriture (usage interne contrôlé).
+    """
+    current = get_payment(db, payment_id)
+    if current is None:
+        return None
+    new_status = str(status or "")
+    if enforce and not is_transition_allowed(str(current.get("status") or ""), new_status):
+        return current
+    db.execute("UPDATE payments SET status=? WHERE id=?", (new_status, payment_id))
     db.commit()
     return get_payment(db, payment_id)
+
+
+def list_pending(db: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
+    """Paiements à réconcilier : tout statut **non terminal**, du plus ancien au plus récent."""
+    terminal = ", ".join(f"'{state}'" for state in sorted(TERMINAL_STATUSES))
+    rows = db.execute(
+        f"SELECT {FIELDS} FROM payments WHERE status NOT IN ({terminal}) "
+        "ORDER BY created_at ASC LIMIT ?",
+        (max(1, min(int(limit), 500)),),
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def record_event(

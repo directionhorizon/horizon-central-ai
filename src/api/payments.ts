@@ -83,6 +83,18 @@ export interface PaymentResult {
   replayed?: boolean;
 }
 
+/** Compte-rendu de réconciliation d'un paiement (fournisseur = source de vérité). */
+export interface PaymentSyncResult {
+  payment_id: string;
+  status: string;
+  previous: string;
+  current: string;
+  changed: boolean;
+  detail?: string;
+  provider?: string;
+  provider_status?: string;
+}
+
 export const paymentsApi = {
   list: (provider?: string): Promise<PaymentListResponse> =>
     http.requestWithRetry<PaymentListResponse>(
@@ -107,6 +119,8 @@ export const paymentsApi = {
       method: 'POST',
       body: input,
     }),
+  sync: (id: string): Promise<PaymentSyncResult> =>
+    http.request<PaymentSyncResult>(API_ROUTES.paymentSync(id), { method: 'POST' }),
   events: (): Promise<PaymentEventsResponse> =>
     http.requestWithRetry<PaymentEventsResponse>(API_ROUTES.paymentEvents),
 } as const;
