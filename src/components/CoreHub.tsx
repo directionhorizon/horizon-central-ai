@@ -78,7 +78,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
           <h2 className="hz-title" style={{ margin: 0, fontSize: 22 }}>HORIZON CORE</h2>
         </div>
         <span className="hz-headrail__slot" aria-hidden />
-        <span className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
+        <span className="hz-telemetry" style={{ color: 'var(--muted-foreground)' }}>
           {status === 'idle' ? 'EN VEILLE' : busy ? 'CYCLE EN COURS' : 'LIAISON ACTIVE'}
         </span>
       </header>
@@ -90,7 +90,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
               <i className={LED_CLASS[item.state]} aria-hidden />
               {item.label}
             </span>
-            <p className="hz-mono" style={{ margin: '4px 0 0', fontSize: 17, color: 'var(--steel-text)' }}>
+            <p className="hz-mono" style={{ margin: '4px 0 0', fontSize: 17, color: 'var(--foreground)' }}>
               {item.value}
             </p>
           </li>
@@ -102,7 +102,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
         className="hz-module hz-mesh"
         style={{
           ...bevel('8px'),
-          background: 'var(--steel-950)',
+          background: 'var(--background)',
           padding: '12px 14px',
           maxHeight: 260,
           minHeight: 132,
@@ -112,7 +112,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
         aria-live="polite"
       >
         {feed.length === 0 ? (
-          <p className="hz-telemetry" style={{ margin: 0, color: 'var(--steel-muted)' }}>
+          <p className="hz-telemetry" style={{ margin: 0, color: 'var(--muted-foreground)' }}>
             {composer
               ? 'Console prête — adressez une instruction au système.'
               : 'Aucun échange récent. Le dialogue se tient au poste de travail.'}
@@ -125,10 +125,10 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
               style={{
                 margin: '0 0 8px',
                 fontSize: 13,
-                color: message.role === 'user' ? 'var(--sig-core)' : 'var(--steel-text)',
+                color: message.role === 'user' ? 'var(--accent)' : 'var(--foreground)',
               }}
             >
-              <span style={{ color: 'var(--steel-muted)' }}>
+              <span style={{ color: 'var(--muted-foreground)' }}>
                 {message.role === 'user' ? 'OPÉRATEUR ›' : 'CORE ›'}{' '}
               </span>
               {message.content}
@@ -180,7 +180,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
             <Waypoints size={15} />
             <span>Ouvrir le poste de travail</span>
           </button>
-          <span className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
+          <span className="hz-telemetry" style={{ color: 'var(--muted-foreground)' }}>
             Le dialogue avec le système se tient au poste de travail — ici, supervision.
           </span>
         </div>
@@ -188,7 +188,7 @@ export function CoreHub({ telemetry, busy = false, composer = true }: Props) {
 
       <footer
         className="hz-telemetry mt-3 flex flex-wrap items-center gap-x-4 gap-y-1"
-        style={{ color: 'var(--steel-muted)' }}
+        style={{ color: 'var(--muted-foreground)' }}
       >
         <span className="hz-led-label"><Gauge size={12} /> ROUTAGE : CORE → LIGNE COMPÉTENTE</span>
         <span className="hz-led-label"><ShieldCheck size={12} /> APPROBATION HUMAINE SUR ACTIONS SENSIBLES</span>

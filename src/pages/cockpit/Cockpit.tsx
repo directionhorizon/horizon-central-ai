@@ -239,7 +239,7 @@ export function Cockpit() {
       )}
 
       {/* Bandeau d'état : lecture immédiate de la situation réelle du système. */}
-      <section className="hz-enter mx-5 mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="hz-enter mx-5 mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="hz-kpi hz-lift">
           <p className="hz-eyebrow flex items-center gap-1.5"><Boxes size={11} />Systèmes</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight">
@@ -272,7 +272,7 @@ export function Cockpit() {
       </section>
 
       {/* Le hub : télémétrie du cœur, sans zone de saisie (le dialogue est ailleurs). */}
-      <section className="mx-5 mt-4 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section className="mx-5 mt-4 grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <CoreHub telemetry={telemetry} composer={false} />
 
         <div className="space-y-3">

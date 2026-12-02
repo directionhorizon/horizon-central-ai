@@ -62,7 +62,7 @@ function Post({ agent, live }: { agent: Agent; live: boolean }) {
 export function ConveyorMap({ systems, agents, missions }: Props) {
   if (systems.length === 0) {
     return (
-      <p className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
+      <p className="hz-telemetry" style={{ color: 'var(--muted-foreground)' }}>
         Aucune ligne de production enregistrée.
       </p>
     );
@@ -95,7 +95,7 @@ export function ConveyorMap({ systems, agents, missions }: Props) {
             <header className="hz-headrail" style={{ marginBottom: 12 }}>
               <i className={LED[state]} aria-hidden />
               <h3 className="hz-title" style={{ margin: 0, fontSize: 16 }}>{system.name}</h3>
-              <span className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
+              <span className="hz-telemetry" style={{ color: 'var(--muted-foreground)' }}>
                 {system.kind} · v{system.version || '—'}
               </span>
               <span className="hz-headrail__slot" aria-hidden />
@@ -137,14 +137,14 @@ export function ConveyorMap({ systems, agents, missions }: Props) {
               {specialists.length === 0 && (
                 <div className="flex min-w-[28px] flex-1 items-center">
                   <span className={CONVEYOR[state]} style={{ flex: 1 }} aria-hidden />
-                  <span className="hz-telemetry" style={{ color: 'var(--steel-muted)' }}>
+                  <span className="hz-telemetry" style={{ color: 'var(--muted-foreground)' }}>
                     aucun poste spécialisé
                   </span>
                 </div>
               )}
             </div>
 
-            <p className="hz-telemetry mt-3" style={{ color: 'var(--steel-muted)', margin: 0 }}>
+            <p className="hz-telemetry mt-3" style={{ color: 'var(--muted-foreground)', margin: 0 }}>
               <Factory size={11} /> {line.filter((m) => RUNNING.has(m.status)).map((m) => m.title).join(' · ') || 'aucun produit en circulation'}
             </p>
           </section>
