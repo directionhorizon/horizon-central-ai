@@ -9,15 +9,26 @@ conformément à la règle offline-first du projet.
 """
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 router = APIRouter(tags=["legal"])
 
 UPDATED = "1er décembre 2026"
+
+# Contact opposable exigé par la vérification Google : une adresse réelle, jamais une
+# simple référence. Elle vient de l'environnement du serveur, jamais du dépôt.
+CONTACT_EMAIL = (os.getenv("HORIZON_OWNER_EMAIL") or "").strip()
 CONTACT = (
-    "l'adresse d'assistance du propriétaire, déclarée dans l'écran de consentement "
-    "OAuth du projet"
+    f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
+    if CONTACT_EMAIL
+    else (
+        "l'adresse d'assistance déclarée dans l'écran de consentement OAuth du projet "
+        '(voir aussi la <a href="https://myaccount.google.com/permissions">page des '
+        "autorisations Google</a>)"
+    )
 )
 
 _STYLE = """
@@ -85,6 +96,13 @@ PRIVACY_BODY = f"""
   app of information received from Google APIs will adhere to the Google API Services User
   Data Policy, including the Limited Use requirements.</em>
 </div>
+<p><strong>En clair</strong> : les données obtenues via les API Google servent uniquement à
+exécuter l'action demandée par le propriétaire. Elles ne sont ni vendues, ni louées, ni
+exploitées pour la publicité ou pour l'entraînement de modèles, ni transférées à un tiers en
+dehors des cas décrits au §4. C'est la règle de la
+<a href="https://developers.google.com/terms/api-services-user-data-policy">politique Google
+relative aux données utilisateur des services API</a>, y compris ses exigences d'usage
+limité.</p>
 
 <h2>1. Qui traite vos données</h2>
 <p>HORIZON CENTRAL AI est une <strong>instance privée</strong>, exploitée par son propriétaire
@@ -145,11 +163,15 @@ public.</p>
 </ul>
 
 <h2>6. Durée de conservation et suppression</h2>
-<p>Les données sont conservées jusqu'à leur suppression par le propriétaire. Les suppressions
-faites depuis l'application sont <strong>logiques</strong> (archivage) : rien n'est purgé
-automatiquement, afin de préserver l'historique d'audit. Le propriétaire peut à tout moment
-supprimer des documents, révoquer un appareil connecté, révoquer une connexion OAuth, et
-révoquer l'accès de l'application à son compte Google depuis
+<p><strong>Données de travail internes</strong> : conservées jusqu'à leur suppression par le
+propriétaire. Les suppressions faites depuis l'application sont logiques (archivage) afin de
+préserver l'historique d'audit.</p>
+<p><strong>Données issues de Google</strong> : le jeton d'accès est effacé du serveur dès que le
+propriétaire retire la connexion Google dans l'application, ce qui rend la révocation effective
+immédiatement. Sur simple demande adressée au contact du §7, toute donnée provenant des API
+Google — journaux d'appels compris — est <strong>définitivement effacée sous 30 jours au
+plus</strong>, sauvegardes incluses. L'accès de l'application au compte Google peut également
+être révoqué à tout moment depuis
 <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
 
 <h2>7. Droits et contact</h2>
