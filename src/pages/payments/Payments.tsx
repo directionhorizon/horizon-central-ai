@@ -121,6 +121,11 @@ export const Payments = () => {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!provider && !providers.some((item) => item.default)) {
+      setError("Choisissez d'abord un fournisseur : aucun n'est configuré par défaut.");
+      setNotice(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -266,7 +271,9 @@ export const Payments = () => {
               className="mt-1 w-full rounded-md border border-[var(--border)] bg-black/30 px-2 py-1.5 text-xs text-[var(--foreground)] focus:border-cyan-500/40 focus:outline-none"
             >
               <option value="">
-                Par défaut ({providers.find((item) => item.default)?.label ?? 'Stripe'})
+                {providers.some((item) => item.default)
+                  ? `Par défaut (${providers.find((item) => item.default)?.label})`
+                  : '— Choisir un fournisseur —'}
               </option>
               {providers.map((item) => (
                 <option key={item.kind} value={item.kind}>

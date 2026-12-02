@@ -81,7 +81,8 @@ jobs:
           HORIZON_SASPAY_API_KEY: ${{ secrets.HORIZON_SASPAY_API_KEY }}
           HORIZON_SASPAY_WEBHOOK_SECRET: ${{ secrets.HORIZON_SASPAY_WEBHOOK_SECRET }}
           HORIZON_SASPAY_BASE_URL: ${{ secrets.HORIZON_SASPAY_BASE_URL }}
-          # Fournisseur de paiement par defaut (registre ouvert) : saspay | stripe | paypal | mollie | moneyfusion.
+          # Fournisseur de paiement par defaut — VIDE = aucun defaut (recommande) :
+          # l'appelant precise alors "provider" a chaque operation.
           HORIZON_PAYMENT_PROVIDER: ${{ secrets.HORIZON_PAYMENT_PROVIDER }}
           # Generation d'images (service compatible /images/generations).
           HORIZON_IMAGE_BASE_URL: ${{ secrets.HORIZON_IMAGE_BASE_URL }}

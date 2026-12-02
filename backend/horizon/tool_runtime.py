@@ -842,6 +842,14 @@ async def _payment(db, params: dict[str, Any]) -> dict[str, Any]:
             "detail": "Le paiement exige une validation humaine explicite : "
             "renvoyez confirm=true après accord.",
         }
+    if not kind:
+        # Aucun défaut configuré : le choix du fournisseur est obligatoire pour
+        # déplacer de l'argent. On ne devine jamais à la place de l'utilisateur.
+        raise ToolError(
+            "Aucun fournisseur précisé et aucun fournisseur par défaut configuré. "
+            "Renseignez « provider » (ex. « saspay », « stripe »). "
+            "Liste : GET /api/v1/payments/providers."
+        )
     try:
         provider = payment_providers.get_provider(kind)
         credentials = payment_providers.resolve_credentials(
