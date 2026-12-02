@@ -67,7 +67,8 @@ opérations qui déplacent de l'argent) :
 
 Plusieurs fournisseurs coexistent ; leurs transactions sont suivies
 **séparément** (colonne `provider`) et regroupées par la route `/stats`.
-Fournisseur par défaut : `HORIZON_PAYMENT_PROVIDER` (défaut : `saspay`).
+**Aucun fournisseur n'est imposé par défaut** : `provider` est requis à chaque
+appel (le registre est ouvert, l'utilisateur décide).
 
 Décaissement SasPay — prérequis réels : clé API scopée `PAYOUT` ou `BOTH`,
 **IP du serveur whitelistée** côté SasPay (sinon `403 ip_not_whitelisted`), et

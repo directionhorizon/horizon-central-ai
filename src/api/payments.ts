@@ -24,12 +24,10 @@ export interface PaymentProvider {
   label: string;
   capabilities: string[];
   env_vars: string[];
-  default: boolean;
 }
 
 export interface PaymentProvidersResponse {
   items: PaymentProvider[];
-  default: string;
 }
 
 /** Synthèse par fournisseur (suivi multi-fournisseurs, sans secret). */

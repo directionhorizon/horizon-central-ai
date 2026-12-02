@@ -56,17 +56,6 @@ def providers() -> list[PaymentProvider]:
     return [_REGISTRY[key] for key in sorted(_REGISTRY)]
 
 
-def default_provider() -> str:
-    """Fournisseur par défaut — **vide par défaut** (aucun imposé).
-
-    HORIZON n'impose pas de fournisseur : l'appelant précise `provider` à chaque
-    opération (encaissement, décaissement), et l'on peut ainsi passer de l'un à
-    l'autre librement. Définir `HORIZON_PAYMENT_PROVIDER` rend un fournisseur
-    implicite — jamais obligatoire, jamais un secret.
-    """
-    return (os.getenv("HORIZON_PAYMENT_PROVIDER") or "").strip().lower()
-
-
 def _env_reader(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
@@ -78,15 +67,15 @@ def _is_configured(provider: PaymentProvider, env_reader: Callable[[str], str]) 
 def describe_providers(
     env_reader: Callable[[str], str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Liste des fournisseurs avec leur état de configuration (sans secret)."""
+    """Liste des fournisseurs avec leur état de configuration (sans secret).
+
+    Aucun fournisseur n'est « par défaut » : le choix se fait à chaque appel.
+    """
     read = env_reader or _env_reader
-    default = default_provider()
-    items = []
-    for provider in providers():
-        item = provider.describe(configured=_is_configured(provider, read))
-        item["default"] = provider.kind == default
-        items.append(item)
-    return items
+    return [
+        provider.describe(configured=_is_configured(provider, read))
+        for provider in providers()
+    ]
 
 
 def sync_registry(db: Any) -> list[dict[str, Any]]:
@@ -158,7 +147,6 @@ __all__ = [
     "PaymentResult",
     "PayoutRequest",
     "ProviderError",
-    "default_provider",
     "describe_providers",
     "get_provider",
     "providers",

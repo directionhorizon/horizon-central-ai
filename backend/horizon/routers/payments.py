@@ -2,8 +2,8 @@
 
 La création exige une validation humaine explicite (`confirm=true`) : sans cela,
 l'outil répond `requires_human_validation` et aucun paiement n'est créé.
-Le fournisseur est choisi par configuration (`HORIZON_PAYMENT_PROVIDER`) ou par
-la demande ; aucun fournisseur n'est codé en dur dans ces routes.
+Le fournisseur est choisi à chaque appel (`provider`) ; aucun fournisseur n'est
+codé en dur ni imposé par défaut dans ces routes.
 """
 from __future__ import annotations
 
@@ -50,11 +50,11 @@ def payment_stats():
 
 @router.get("/providers")
 def list_providers():
-    """Adaptateurs disponibles et état de configuration (aucun secret exposé)."""
-    return {
-        "items": payment_providers.describe_providers(),
-        "default": payment_providers.default_provider(),
-    }
+    """Adaptateurs disponibles et état de configuration (aucun secret exposé).
+
+    Aucun fournisseur n'est « par défaut » : il est choisi à chaque appel.
+    """
+    return {"items": payment_providers.describe_providers()}
 
 
 @router.post("")

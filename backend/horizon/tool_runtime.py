@@ -829,7 +829,7 @@ async def _payment(db, params: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("Montant requis (en plus petite unité, ex. centimes).")
     currency = str(params.get("currency") or "eur").lower()
     mode = str(params.get("mode") or "intent").strip().lower()
-    kind = str(params.get("provider") or payment_providers.default_provider()).strip().lower()
+    kind = str(params.get("provider") or "").strip().lower()
     if params.get("confirm") is not True:
         # Decision validee v1.1 : le paiement est la SEULE opération exigeant une
         # validation humaine explicite avant exécution. Aucune clé n'est lue ici.

@@ -27,7 +27,6 @@ def test_registre_fournisseurs_ouvert(client):
     body = client.get("/api/v1/payments/providers").json()
     kinds = {item["kind"] for item in body["items"]}
     assert {"stripe", "paypal", "mollie"} <= kinds
-    assert body["default"] == "" or body["default"] in kinds
     for item in body["items"]:
         # Seuls des NOMS de variables sont exposés, jamais leur valeur.
         assert "value" not in item
@@ -35,20 +34,8 @@ def test_registre_fournisseurs_ouvert(client):
         assert set(item["capabilities"]) <= {"intent", "checkout", "setup", "refund", "payout"}
 
 
-def test_aucun_fournisseur_par_defaut(monkeypatch):
-    """Par défaut, HORIZON n'impose aucun fournisseur (choix explicite par appel)."""
-    from horizon import payment_providers
-
-    monkeypatch.delenv("HORIZON_PAYMENT_PROVIDER", raising=False)
-    assert payment_providers.default_provider() == ""
-
-    monkeypatch.setenv("HORIZON_PAYMENT_PROVIDER", "stripe")
-    assert payment_providers.default_provider() == "stripe"
-
-
-def test_paiement_exige_un_fournisseur_sans_defaut(client, monkeypatch):
-    """Sans défaut configuré, un paiement confirmé sans fournisseur est refusé (400)."""
-    monkeypatch.delenv("HORIZON_PAYMENT_PROVIDER", raising=False)
+def test_paiement_exige_un_fournisseur(client):
+    """Un paiement confirmé sans fournisseur est refusé (400) : le choix est explicite."""
     response = client.post(
         "/api/v1/payments",
         json={"amount": 1000, "currency": "eur", "confirm": True},
