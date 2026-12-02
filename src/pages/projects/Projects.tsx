@@ -183,7 +183,7 @@ export const Projects = () => {
         )}
 
         <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <section className="hz-panel p-4">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[var(--foreground)]">
                 Projets ({visibleProjects.length}
@@ -265,7 +265,7 @@ export const Projects = () => {
           <section className="space-y-5">
             {selectedProject ? (
               <>
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="hz-panel p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="text-lg font-semibold text-[var(--foreground)]">{selectedProject.name}</h2>
@@ -291,7 +291,7 @@ export const Projects = () => {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="hz-panel p-5">
                   <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
                     <Sparkles size={15} className="text-cyan-300" /> Planifier avec HORIZON CORE
                   </h3>
@@ -315,7 +315,7 @@ export const Projects = () => {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="hz-panel p-5">
                   <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
                     <ListChecks size={15} className="text-cyan-300" /> Missions ({missions.length})
                   </h3>
@@ -411,7 +411,7 @@ export const Projects = () => {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <div className="hz-panel p-5">
                   <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
                     <Boxes size={15} className="text-cyan-300" /> Orchestrateurs associés
                   </h3>
@@ -441,7 +441,7 @@ export const Projects = () => {
                 )}
               </>
             ) : (
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-xs text-[var(--muted-foreground)]">
+              <div className="hz-panel p-8 text-center text-xs text-[var(--muted-foreground)]">
                 {loading ? 'Chargement des projets…' : 'Sélectionnez ou créez un projet.'}
               </div>
             )}

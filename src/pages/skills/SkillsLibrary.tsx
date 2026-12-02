@@ -229,7 +229,7 @@ export const SkillsLibrary = () => {
         </p>
       )}
 
-      <section className="mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <section className="mb-5 hz-panel p-4">
         <div className="relative">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
           <input
@@ -258,11 +258,11 @@ export const SkillsLibrary = () => {
       </section>
       <section className="mb-6">
         {loading ? (
-          <p className="flex items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-10 text-xs text-[var(--muted-foreground)]">
+          <p className="flex items-center justify-center gap-2 hz-panel p-10 text-xs text-[var(--muted-foreground)]">
             <Loader2 size={14} className="animate-spin" /> Chargement des compétences…
           </p>
         ) : skills.length === 0 ? (
-          <p className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center text-xs text-[var(--muted-foreground)]">
+          <p className="hz-panel p-10 text-center text-xs text-[var(--muted-foreground)]">
             Aucune compétence ne correspond à cette recherche.
           </p>
         ) : (
@@ -271,7 +271,7 @@ export const SkillsLibrary = () => {
               <article
                 key={skill.id}
                 onClick={() => setSelected(skill)}
-                className="flex cursor-pointer flex-col rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-violet-400/30"
+                className="flex cursor-pointer flex-col hz-panel p-4 transition hover:border-violet-400/30"
               >
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <h3 className="text-sm font-semibold text-[var(--foreground)]">{skill.name}</h3>
@@ -335,7 +335,7 @@ export const SkillsLibrary = () => {
 
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowAdd(false)}>
-          <div className="w-full max-w-2xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" onClick={(event) => event.stopPropagation()}>
+          <div className="w-full max-w-2xl hz-panel p-5" onClick={(event) => event.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--foreground)]">
                 <Plus size={16} className="text-violet-300" /> Ajouter une compétence
@@ -392,7 +392,7 @@ export const SkillsLibrary = () => {
 
       {showImport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowImport(false)}>
-          <div className="w-full max-w-2xl rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5" onClick={(event) => event.stopPropagation()}>
+          <div className="w-full max-w-2xl hz-panel p-5" onClick={(event) => event.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--foreground)]">
                 <GitBranch size={16} className="text-cyan-300" /> Importer depuis une source externe
@@ -457,7 +457,7 @@ export const SkillsLibrary = () => {
           onClick={() => setSelected(null)}
         >
           <div
-            className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6"
+            className="max-h-[85vh] w-full max-w-2xl overflow-auto hz-panel p-6"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-4 flex items-start justify-between gap-3">
@@ -525,7 +525,7 @@ export const SkillsLibrary = () => {
           onClick={() => setAssignFor(null)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"
+            className="w-full max-w-lg hz-panel p-5"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-3 flex items-start justify-between gap-3">

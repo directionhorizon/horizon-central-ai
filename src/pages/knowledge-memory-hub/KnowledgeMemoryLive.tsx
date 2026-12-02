@@ -112,7 +112,7 @@ export const KnowledgeMemoryLive = () => {
         )}
 
         <div className="grid gap-5 lg:grid-cols-[1fr_400px]">
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <section className="hz-panel p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-[var(--foreground)]">Documents ({documents.length})</h2>
@@ -131,7 +131,7 @@ export const KnowledgeMemoryLive = () => {
                 <select
                   value={projectId}
                   onChange={(event) => setProjectId(event.target.value)}
-                  className="h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs text-[var(--foreground)]"
+                  className="hz-select text-xs"
                 >
                   <option value="">Tous les projets</option>
                   {projects.map((project) => (
@@ -188,7 +188,7 @@ export const KnowledgeMemoryLive = () => {
           </section>
 
           <aside className="space-y-5">
-            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <section className="hz-panel p-5">
               <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-[var(--foreground)]">
                 <Plus size={15} className="text-cyan-300" /> Nouveau document
               </h2>
@@ -233,7 +233,7 @@ export const KnowledgeMemoryLive = () => {
             </section>
 
             {selected && (
-              <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+              <section className="hz-panel p-5">
                 <h2 className="mb-2 flex items-center gap-2 text-base font-semibold text-[var(--foreground)]">
                   <FileText size={15} className="text-cyan-300" /> {selected.title}
                 </h2>

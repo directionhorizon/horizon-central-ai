@@ -213,7 +213,7 @@ export const OrchestratorRegistry = () => {
             </div>
           </section>
 
-          <section className="mb-9 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <section className="mb-9 overflow-hidden hz-panel">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] p-5">
               <div>
                 <h2 className="text-base font-semibold">Orchestrateurs</h2>
@@ -233,7 +233,7 @@ export const OrchestratorRegistry = () => {
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
                   aria-label="Filtrer par état"
-                  className="h-9 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-xs text-[var(--foreground)]"
+                  className="hz-select text-xs"
                 >
                   {FILTER_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
@@ -358,7 +358,7 @@ export const OrchestratorRegistry = () => {
                             onChange={(event) =>
                               setLinkTarget((current) => ({ ...current, [item.id]: event.target.value }))
                             }
-                            className="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] text-[var(--foreground)]"
+                            className="hz-select text-[11px]"
                           >
                             <option value="">Sélectionner un projet…</option>
                             {projects
@@ -403,7 +403,7 @@ export const OrchestratorRegistry = () => {
             </div>
           </section>
 
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <section className="hz-panel p-5">
             <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
               <Plus size={16} className="text-cyan-300" /> Enregistrer un orchestrateur
             </h2>

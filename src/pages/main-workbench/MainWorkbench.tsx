@@ -108,7 +108,7 @@ export const MainWorkbench = () => {
               {SUGGESTIONS.map(suggestion => <button key={suggestion.id} type="button" onClick={() => setDraft(suggestion.label)} className="rounded-full border border-[var(--border)] bg-[var(--hover)] px-3 py-1.5 text-xs text-[var(--muted-foreground)] transition hover:border-cyan-400/30 hover:text-cyan-300"><span>{suggestion.label}</span></button>)}
             </div>
             {uploads.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{uploads.map(upload => <div key={upload.name} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span>{upload.name}</span><span className="text-cyan-400/60">{upload.size}</span><button type="button" aria-label={`Remove ${upload.name}`} onClick={() => setUploads(current => current.filter(item => item.name !== upload.name))}>×</button></div>)}</div>}
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-2 shadow-2xl shadow-black/20 backdrop-blur-xl focus-within:border-cyan-400/40">
+            <div className="hz-card p-2 shadow-2xl shadow-black/20 backdrop-blur-xl focus-within:border-cyan-400/40">
               <textarea value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
