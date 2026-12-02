@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Bot, CheckCircle2, FileCode2, FileText, Paperclip, Plus, Sparkles, User } from 'lucide-react';
 import { useChatSession } from '../../shared/ChatSessionContext';
 import { AskHero } from '../../components/AskHero';
+import { PageHeader } from '../../components/PageHeader';
 import { modelsApi } from '../../api/models';
 type Upload = {
   name: string;
@@ -66,20 +67,19 @@ export const MainWorkbench = () => {
   return <div className="min-h-screen bg-[#0a0b10] text-slate-100">
 
       <div className="mx-auto flex min-h-screen w-full max-w-[1500px] flex-col">
-        <section className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-8 pt-8 sm:px-8" aria-labelledby="workbench-title">
-          <header className="mb-6 flex items-end justify-between gap-6">
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#00d1ff]" />
-                <span>HORIZON CENTRAL AI · échange local</span>
-              </div>
-              <h2 className="text-base font-semibold tracking-tight text-white">Espace de travail</h2>
-            </div>
-            <div className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-400 md:flex">
-              <CheckCircle2 size={14} className={status === 'error' ? 'text-rose-400' : 'text-emerald-400'} />
-              <span>{busy ? 'Traitement…' : sessionTitle ?? 'Session locale'}</span>
-            </div>
-          </header>
+        <section className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-8 pt-4 sm:px-8" aria-label="Espace de travail">
+          <PageHeader
+            eyebrow="HORIZON CENTRAL AI · POSTE DE TRAVAIL"
+            title="Espace de travail"
+            subtitle="Le dialogue avec HORIZON CORE se tient ici, et seulement ici. Les autres espaces mesurent, configurent ou relient — ils ne redonnent pas la parole."
+            mark
+            actions={
+              <span className="hz-btn hz-btn--ghost">
+                <CheckCircle2 size={13} className={status === 'error' ? 'mr-1.5 inline text-rose-400' : 'mr-1.5 inline text-emerald-400'} />
+                {busy ? 'Traitement…' : sessionTitle ?? 'Session locale'}
+              </span>
+            }
+          />
 
           {messages.length === 0 && <AskHero active={busy} modelReady={providerReady} />}
 
@@ -91,12 +91,11 @@ export const MainWorkbench = () => {
                 {message.role === 'assistant' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cyan-400/20 bg-cyan-400/10 text-cyan-300"><Bot size={16} /></div>}
                 <div className={`max-w-2xl ${message.role === 'user' ? 'items-end' : 'items-start'} flex flex-col`}>
                   <div className={`mb-1.5 flex items-center gap-2 text-[11px] text-slate-500 ${message.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                    <span className="font-semibold uppercase tracking-wider">{message.role === 'user' ? 'You' : 'Horizon AI'}</span>
+                    <span className="font-semibold uppercase tracking-wider">{message.role === 'user' ? 'Vous' : 'HORIZON CORE'}</span>
                     <span>{message.time}</span>
                   </div>
                   <div className={`rounded-2xl border px-5 py-4 text-sm leading-7 shadow-xl ${message.role === 'user' ? 'rounded-tr-md border-cyan-400/20 bg-cyan-400/[0.09] text-slate-100' : 'rounded-tl-md border-white/[0.09] bg-white/[0.045] text-slate-300 backdrop-blur-xl'}`}>
                     <p>{message.content}</p>
-                    {message.role === 'assistant' && message.id === 'response' && <p className="mt-3 border-l-2 border-cyan-400/70 pl-3 text-slate-400"><strong className="font-medium text-cyan-300">Suggested next step:</strong> benchmark the reranker against the 50-question evaluation set before wiring it into production retrieval.</p>}
                     {message.attachment && <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-slate-300">{message.attachment.type === 'code' ? <FileCode2 size={16} /> : <FileText size={16} />}</div><div className="min-w-0"><p className="truncate text-xs font-medium text-slate-200">{message.attachment.name}</p><p className="text-[11px] text-slate-500">{message.attachment.meta}</p></div></div>}
                   </div>
                 </div>

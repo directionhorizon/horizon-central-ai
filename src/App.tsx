@@ -111,7 +111,7 @@ function AppShell() {
     <div className="horizon-integration">
       <nav className="horizon-nav" aria-label="Espaces HORIZON">
         <div className="horizon-brand">
-          <span className="horizon-mark" aria-hidden="true">H</span>
+          <img className="hz-mark" src="/logo-horizon.svg" alt="" width={32} height={32} aria-hidden="true" />
           <span className="horizon-brand-text">
             <strong>HORIZON</strong>
             <small>CENTRAL AI</small>
