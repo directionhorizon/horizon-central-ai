@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="HORIZON CENTRAL AI">
+  <title>HORIZON CENTRAL AI</title>
+  <defs>
+    <linearGradient id="hzRail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F8FC"/>
+      <stop offset="1" stop-color="#9DB1C6"/>
+    </linearGradient>
+    <linearGradient id="hzEdge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00D1FF"/>
+      <stop offset="0.5" stop-color="#25657C"/>
+      <stop offset="1" stop-color="#00D1FF"/>
+    </linearGradient>
+    <radialGradient id="hzGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#00D1FF" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#00D1FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hzCore" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EAFBFF"/>
+      <stop offset="0.55" stop-color="#00D1FF"/>
+      <stop offset="1" stop-color="#0090B8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Plateau industriel -->
+  <rect width="120" height="120" fill="#0A0B10"/>
+  <path d="M20 4H100L116 20V100L100 116H20L4 100V20Z" fill="none" stroke="url(#hzEdge)" stroke-width="2.4"/>
+  <path d="M25 10H95L110 25V95L95 110H25L10 95V25Z" fill="none" stroke="#8FA6BD" stroke-opacity="0.16" stroke-width="1"/>
+
+  <!-- Rivets -->
+  <g fill="#CFE3F2" fill-opacity="0.5">
+    <circle cx="23" cy="23" r="1.7"/>
+    <circle cx="97" cy="23" r="1.7"/>
+    <circle cx="23" cy="97" r="1.7"/>
+    <circle cx="97" cy="97" r="1.7"/>
+  </g>
+
+  <!-- Monogramme H : deux rails + la ligne d'horizon -->
+  <path d="M38 37L41 34H46V83L43 86H38Z" fill="url(#hzRail)"/>
+  <path d="M74 37L77 34H82V83L79 86H74Z" fill="url(#hzRail)"/>
+  <path d="M41 56H79L82 59V61L79 64H41L38 61V59Z" fill="url(#hzRail)"/>
+
+  <!-- Le cœur : signal central -->
+  <circle cx="60" cy="60" r="17" fill="url(#hzGlow)" fill-opacity="0.55"/>
+  <circle cx="60" cy="60" r="10" fill="none" stroke="#00D1FF" stroke-opacity="0.4" stroke-width="1.4"/>
+  <circle cx="60" cy="60" r="6.4" fill="url(#hzCore)"/>
+</svg>
