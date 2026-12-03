@@ -339,6 +339,7 @@ async def run_mission(
     step: dict[str, Any] | None = None,
     agent_id: str | None = None,
     extra_frame: str = "",
+    user_prompt: str | None = None,
 ) -> dict[str, Any]:
     """Exécute une mission via l'agent coordinateur (ou un agent désigné).
 
@@ -372,7 +373,12 @@ async def run_mission(
     )
     messages: list[dict[str, str]] = [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": _build_prompt(agent, mission, step)},
+        {
+            "role": "user",
+            # Mode conversationnel : on transmet le message TEL QUEL (sans le cadre
+            # « mission » qui rend la réponse artificielle).
+            "content": user_prompt if user_prompt is not None else _build_prompt(agent, mission, step),
+        },
     ]
 
     native = _native_tools(available) if max_calls else []
@@ -463,6 +469,15 @@ async def run_mission(
 #: Système dédié à l'assistant conversationnel (Telegram, etc.).
 ASSISTANT_SYSTEM_ID = "system-horizon-assistant"
 
+#: Consigne de ton : conversation naturelle (et non rapport de mission).
+CHAT_INSTRUCTION = (
+    "Tu discutes dans une messagerie (Telegram ou chat web). Réponds NATURELLEMENT, "
+    "comme dans une conversation : va droit au but, phrases simples, pas de rapport "
+    "structuré, pas de titres, pas de « mission », pas de formule du type « aucun "
+    "bloquant ». Utilise tes outils quand c'est utile, sans les étaler inutilement. "
+    "Si une information manque, dis-le en une phrase."
+)
+
 
 async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
     """Répond à un message en s'appuyant sur les données réelles de HORIZON.
@@ -480,4 +495,5 @@ async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
     mission = {"title": "Message reçu", "description": text, "priority": "normal"}
     from . import self_knowledge
 
-    return await run_mission(db, system, mission, extra_frame=self_knowledge.context(db))
+    frame = CHAT_INSTRUCTION + "\n\n" + self_knowledge.context(db)
+    return await run_mission(db, system, mission, extra_frame=frame, user_prompt=text)
