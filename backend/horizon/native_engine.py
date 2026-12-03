@@ -340,6 +340,7 @@ async def run_mission(
     agent_id: str | None = None,
     extra_frame: str = "",
     user_prompt: str | None = None,
+    temperature: float = 0.2,
 ) -> dict[str, Any]:
     """Exécute une mission via l'agent coordinateur (ou un agent désigné).
 
@@ -391,9 +392,9 @@ async def run_mission(
             # Appel de fonction **NATIF** (Gemini & co) : la consigne d'outil écrite en
             # texte provoque un « MALFORMED_FUNCTION_CALL » chez certains fournisseurs.
             if native:
-                last = await llm.chat(provider, messages, temperature=0.2, tools=native)
+                last = await llm.chat(provider, messages, temperature=temperature, tools=native)
             else:
-                last = await llm.chat(provider, messages, temperature=0.2)
+                last = await llm.chat(provider, messages, temperature=temperature)
         except llm.LLMError as error:
             raise NativeEngineError(str(error)) from error
         usages.append(last.get("usage") or {})
@@ -469,14 +470,8 @@ async def run_mission(
 #: Système dédié à l'assistant conversationnel (Telegram, etc.).
 ASSISTANT_SYSTEM_ID = "system-horizon-assistant"
 
-#: Consigne de ton : conversation naturelle (et non rapport de mission).
-CHAT_INSTRUCTION = (
-    "Tu discutes dans une messagerie (Telegram ou chat web). Réponds NATURELLEMENT, "
-    "comme dans une conversation : va droit au but, phrases simples, pas de rapport "
-    "structuré, pas de titres, pas de « mission », pas de formule du type « aucun "
-    "bloquant ». Utilise tes outils quand c'est utile, sans les étaler inutilement. "
-    "Si une information manque, dis-le en une phrase."
-)
+#: La personnalité conversationnelle est définie UNE SEULE FOIS dans
+#: `self_knowledge.PERSONA` (partagée avec le chat web) — pas de duplication.
 
 
 async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
@@ -495,5 +490,12 @@ async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
     mission = {"title": "Message reçu", "description": text, "priority": "normal"}
     from . import self_knowledge
 
-    frame = CHAT_INSTRUCTION + "\n\n" + self_knowledge.context(db)
-    return await run_mission(db, system, mission, extra_frame=frame, user_prompt=text)
+    frame = self_knowledge.PERSONA + "\n" + self_knowledge.context(db)
+    return await run_mission(
+        db,
+        system,
+        mission,
+        extra_frame=frame,
+        user_prompt=text,
+        temperature=self_knowledge.CONVERSATIONAL_TEMPERATURE,
+    )

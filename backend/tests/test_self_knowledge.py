@@ -39,3 +39,27 @@ def test_context_liste_les_capacites_reelles(client):
     assert "Mains réellement exécutables" in text
     # Aucune valeur de secret ne doit apparaître (on n'indique que la présence).
     assert "HORIZON_TELEGRAM_BOT_TOKEN=" not in text
+
+
+def test_system_prompt_commence_par_la_personnalite(client):
+    """L'invite système conversationnelle = personnalité unique + connaissance d'HORIZON."""
+    with connect() as db:
+        prompt = self_knowledge.system_prompt(db)
+    assert prompt.startswith(self_knowledge.PERSONA)
+    assert "HORIZON CENTRAL AI" in prompt
+    # Consignes de naturel présentes (pas de rapport, pas de « mission »).
+    assert "naturellement" in prompt
+    assert "mission" in prompt.lower()
+    assert 0.0 < self_knowledge.CONVERSATIONAL_TEMPERATURE <= 1.0
+
+
+def test_personnalite_partagee_par_les_deux_canaux():
+    """Le chat web ET l'assistant Telegram utilisent la MÊME personnalité (source unique)."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    app_src = (root / "app.py").read_text(encoding="utf-8")
+    engine_src = (root / "horizon" / "native_engine.py").read_text(encoding="utf-8")
+    assert "self_knowledge.system_prompt(db)" in app_src
+    assert "self_knowledge.PERSONA" in engine_src
+    assert "HORIZON CENTRAL AI" in self_knowledge.PERSONA

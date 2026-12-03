@@ -323,15 +323,20 @@ async def add_message(session_id: str, payload: MessageCreate):
             "SELECT role, content FROM messages WHERE session_id=? ORDER BY created_at, id",
             (session_id,),
         ).fetchall()
-        # Connaissance de soi : l'agent conversationnel doit comprendre HORIZON
-        # (vision, systèmes, agents, compétences, état) — quel que soit le LLM.
-        context_message = {"role": "system", "content": self_knowledge.context(db)}
+        # Personnalité + connaissance de soi : l'agent conversationnel comprend HORIZON
+        # (vision, systèmes, capacités, agents) et répond naturellement — quel que soit le LLM.
+        context_message = {"role": "system", "content": self_knowledge.system_prompt(db)}
     conversation = [context_message] + [
         {"role": row["role"], "content": row["content"]} for row in history
     ]
 
     try:
-        result = await llm_adapter.chat(provider, conversation, model=model)
+        result = await llm_adapter.chat(
+            provider,
+            conversation,
+            model=model,
+            temperature=self_knowledge.CONVERSATIONAL_TEMPERATURE,
+        )
     except llm_adapter.LLMError as error:
         with connect() as db:
             operations_repo.log(

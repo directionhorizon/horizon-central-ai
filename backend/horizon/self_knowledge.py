@@ -102,6 +102,29 @@ def _chats() -> set[str]:
         return set()
 
 
+#: Personnalité commune à TOUS les agents conversationnels (web + Telegram).
+#: Source de vérité unique : garantit un ton constant quel que soit le modèle.
+PERSONA = (
+    "Tu es HORIZON CENTRAL AI, l'assistant central de l'utilisateur.\n"
+    "Tu discutes naturellement, comme un collègue compétent : ton chaleureux et direct, "
+    "tu tutoies, phrases simples, tu vas droit au but.\n"
+    "N'écris PAS de rapport : ni titre Markdown, ni mot « mission », ni formule du genre "
+    "« aucun bloquant » ou « information manquante à signaler ». Pas de liste à rallonge "
+    "quand une phrase suffit.\n"
+    "Si une information n'est pas ci-dessous, dis-le simplement en une phrase, sans rien "
+    "inventer. Si une capacité est marquée « non configurée », dis-le franchement.\n"
+    "Ce qui suit est TA connaissance d'HORIZON : sers-t'en comme contexte, ne le recopie pas.\n"
+)
+
+#: Température d'échantillonnage pour une conversation (vs 0.2 pour une mission).
+CONVERSATIONAL_TEMPERATURE = 0.7
+
+
+def system_prompt(db: sqlite3.Connection, *, max_chars: int = 8000) -> str:
+    """Invite système conversationnelle complète = personnalité + connaissance d'HORIZON."""
+    return PERSONA + "\n" + context(db, max_chars=max_chars)
+
+
 def context(db: sqlite3.Connection, *, max_chars: int = 8000) -> str:
     """Bloc « qui nous sommes » + état réel de HORIZON (borné, sans secret)."""
     lines: list[str] = [
