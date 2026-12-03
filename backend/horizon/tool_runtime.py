@@ -672,7 +672,25 @@ async def _github_request(method: str, path: str, *, params: Any = None, payload
             "vérifiez le jeton (HORIZON_GITHUB_TOKEN) et ses permissions."
         )
     if response.status_code >= 400:
-        raise ToolError(f"GitHub a refusé la requête (HTTP {response.status_code}).")
+        # On remonte le motif EXACT de GitHub : un 422 sans explication est
+        # inutilisable (« recherche refusée » ne dit pas quoi corriger).
+        detail = ""
+        try:
+            data = response.json()
+            if isinstance(data, dict):
+                detail = str(data.get("message") or "").strip()
+                errors = data.get("errors")
+                if isinstance(errors, list) and errors:
+                    extra = " ; ".join(
+                        str((item or {}).get("message") or item) for item in errors[:3] if item
+                    )
+                    detail = f"{detail} — {extra}" if detail else extra
+        except ValueError:
+            detail = ""
+        raise ToolError(
+            f"GitHub a refusé la requête (HTTP {response.status_code})"
+            + (f" : {detail[:300]}" if detail else ".")
+        )
     if response.status_code == 204:
         return {}
     try:
@@ -716,10 +734,20 @@ async def _github_read(action: str, params: dict[str, Any]) -> dict[str, Any]:
         data = await _github_request("GET", "/user")
         return {"action": "me", "login": data.get("login"), "name": data.get("name")}
 
-    if action in ("search", "recherche"):
+    if action in ("search", "recherche", "search_issues"):
         query = _pick(params, "query", "q", "recherche")
         if not query:
             raise ToolError("Recherche requise (query).")
+        # GitHub EXIGE « is:issue » (ou « is:pull-request ») sur /search/issues :
+        # sans ce marqueur, il répond 422 « Query must include 'is:issue'… ».
+        kind = _pick(params, "type", "kind", "genre", default="issues").lower()
+        if not any(marker in query for marker in ("is:issue", "is:pull-request", "is:pr")):
+            marker = (
+                "is:pull-request"
+                if kind in ("pulls", "pull", "pr", "prs", "pull-request", "pull_request")
+                else "is:issue"
+            )
+            query = f"{query} {marker}"
         data = await _github_request("GET", "/search/issues", params={"q": query, "per_page": limit})
         items = [
             {
@@ -729,7 +757,42 @@ async def _github_read(action: str, params: dict[str, Any]) -> dict[str, Any]:
             }
             for it in ((data or {}).get("items") or [])[:limit]
         ]
-        return {"action": "search", "count": len(items), "items": items}
+        return {"action": "search", "query": query, "count": len(items), "items": items}
+
+    if action in ("search_code", "code", "code_search", "recherche_code"):
+        query = _pick(params, "query", "q", "recherche")
+        if not query:
+            raise ToolError("Recherche de code requise (query).")
+        owner = _pick(params, "owner", "org", "organisation")
+        repo = _pick(params, "repo", "depot", "repository")
+        if owner and repo and "repo:" not in query:
+            query = f"repo:{owner}/{repo} {query}"
+        data = await _github_request("GET", "/search/code", params={"q": query, "per_page": limit})
+        items = [
+            {
+                "path": it.get("path"),
+                "repository": (it.get("repository") or {}).get("full_name"),
+                "url": it.get("html_url"),
+            }
+            for it in ((data or {}).get("items") or [])[:limit]
+        ]
+        return {"action": "search_code", "query": query, "count": len(items), "items": items}
+
+    if action in ("search_repos", "search_repositories", "recherche_depots"):
+        query = _pick(params, "query", "q", "recherche")
+        if not query:
+            raise ToolError("Recherche de dépôts requise (query).")
+        data = await _github_request(
+            "GET", "/search/repositories", params={"q": query, "per_page": limit}
+        )
+        items = [
+            {
+                "full_name": it.get("full_name"), "description": it.get("description"),
+                "url": it.get("html_url"), "stars": it.get("stargazers_count"),
+            }
+            for it in ((data or {}).get("items") or [])[:limit]
+        ]
+        return {"action": "search_repos", "query": query, "count": len(items), "items": items}
 
     owner, repo = _github_repo(params)
     base = f"/repos/{owner}/{repo}"
@@ -839,7 +902,7 @@ async def _github_read(action: str, params: dict[str, Any]) -> dict[str, Any]:
 
     raise ToolError(
         "Action GitHub inconnue (repos, repo, issues, pulls, commits, branches, file, "
-        "search, runs, me)."
+        "search, search_code, search_repos, runs, me)."
     )
 
 

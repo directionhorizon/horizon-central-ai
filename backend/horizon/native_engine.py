@@ -384,10 +384,12 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "string",
                 "enum": [
                     "repos", "repo", "issues", "pulls", "commits",
-                    "branches", "file", "search", "runs", "me",
+                    "branches", "file", "search", "search_code", "search_repos",
+                    "runs", "me",
                 ],
             },
-            "owner": _S, "repo": _S, "path": _S, "query": _S, "branch": _S, "limit": _I,
+            "query": _S, "type": _S, "owner": _S, "repo": _S,
+            "path": _S, "branch": _S, "limit": _I,
         }
     ),
     "tool-github-write": _obj(

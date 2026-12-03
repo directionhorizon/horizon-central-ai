@@ -86,3 +86,52 @@ def test_github_sans_jeton_dit_quoi_faire(client, monkeypatch):
     )
     assert response.status_code >= 400
     assert "HORIZON_GITHUB_TOKEN" in response.text
+
+
+def test_github_recherche_ajoute_le_marqueur_exige(monkeypatch):
+    """GitHub exige `is:issue`/`is:pull-request` : la main l'ajoute d'elle-même (sinon 422)."""
+    import asyncio
+
+    from horizon import tool_runtime
+
+    captured: dict = {}
+
+    async def _fake_request(method, path, *, params=None, payload=None):
+        captured.update({"method": method, "path": path, "params": params or {}})
+        return {"items": []}
+
+    monkeypatch.setattr(tool_runtime, "_github_request", _fake_request)
+
+    asyncio.run(tool_runtime._github_read("search", {"query": "pharmacie NGOYO"}))
+    assert captured["path"] == "/search/issues"
+    assert "is:issue" in captured["params"]["q"]
+
+    asyncio.run(tool_runtime._github_read("search", {"query": "bug", "type": "pulls"}))
+    assert "is:pull-request" in captured["params"]["q"]
+
+    # Une requête déjà marquée n'est pas doublée.
+    asyncio.run(tool_runtime._github_read("search", {"query": "is:pr urgent"}))
+    assert captured["params"]["q"].count("is:") == 1
+
+
+def test_github_recherche_code_et_depots(monkeypatch):
+    """La recherche couvre aussi le CODE et les DÉPÔTS (pas seulement les tickets)."""
+    import asyncio
+
+    from horizon import tool_runtime
+
+    seen: list[str] = []
+
+    async def _fake_request(method, path, *, params=None, payload=None):
+        seen.append(path)
+        return {"items": []}
+
+    monkeypatch.setattr(tool_runtime, "_github_request", _fake_request)
+
+    asyncio.run(
+        tool_runtime._github_read(
+            "search_code", {"query": "def add_message", "owner": "o", "repo": "r"}
+        )
+    )
+    asyncio.run(tool_runtime._github_read("search_repos", {"query": "horizon"}))
+    assert seen == ["/search/code", "/search/repositories"]
