@@ -76,6 +76,26 @@ def _capabilities(db: sqlite3.Connection) -> list[str]:
         )
         if _present(var)
     ]
+    lines.append(
+        "- GitHub : "
+        + ("configuré" if _present("HORIZON_GITHUB_TOKEN") else "non configuré")
+        + (
+            f" (dépôt par défaut : {os.getenv('HORIZON_GITHUB_REPO')})"
+            if _present("HORIZON_GITHUB_REPO")
+            else ""
+        )
+    )
+    try:
+        from . import channels as channels_repo
+
+        bouches = channels_repo.list_channels(db)
+        if bouches:
+            actives = [str(item.get("id")) for item in bouches if item.get("status") == "active"]
+            lines.append(
+                "- Bouches autorisées (voies de commande) : " + (", ".join(actives) or "aucune active")
+            )
+    except Exception:  # noqa: BLE001 — la connaissance ne doit jamais casser la réponse
+        pass
     lines.append(f"- E-mail SMTP : {'configuré' if _present('HORIZON_SMTP_HOST') else 'non configuré'}")
     lines.append("- Paiement : " + (", ".join(lignes_paiement) if lignes_paiement else "aucun"))
     lines.append(f"- Génération d'images : {'configurée' if _present('HORIZON_IMAGE_BASE_URL') else 'non configurée'}")

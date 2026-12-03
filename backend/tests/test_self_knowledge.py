@@ -41,6 +41,15 @@ def test_context_liste_les_capacites_reelles(client):
     assert "HORIZON_TELEGRAM_BOT_TOKEN=" not in text
 
 
+def test_context_connait_github_et_les_bouches(client):
+    """L'assistant sait si GitHub est branché et quelles bouches peuvent le commander."""
+    with connect() as db:
+        text = self_knowledge.context(db)
+    assert "GitHub" in text
+    assert "Bouches autorisées" in text
+    assert "app" in text and "telegram" in text
+
+
 def test_system_prompt_commence_par_la_personnalite(client):
     """L'invite système conversationnelle = personnalité unique + connaissance d'HORIZON."""
     with connect() as db:
