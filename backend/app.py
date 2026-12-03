@@ -34,7 +34,7 @@ from horizon.routers import (
     legal,
     events as events_router, integrations, llm_models, mcp as mcp_router,
     mayela, missions, oauth as oauth_router, operations, orchestrators, payment_webhooks, payments,
-    projects, skills, sync, system, tools,
+    projects, skills, sync, system, telegram as telegram_router, tools,
 )
 from horizon.schema import run_migrations
 
@@ -214,6 +214,7 @@ for module in (
     skills,
     sync,
     system,
+    telegram_router,
     diagnostics,
     core_router,
     events_router,

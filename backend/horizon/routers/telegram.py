@@ -1,0 +1,109 @@
+"""Routes Telegram : réception du webhook + gestion (réservée à l'admin).
+
+- `POST /api/v1/telegram/webhook`            → appelé par Telegram (protégé par
+  le secret `X-Telegram-Bot-Api-Secret-Token`) ;
+- `POST /api/v1/telegram/webhook/register`   → enregistre le webhook (admin) ;
+- `POST /api/v1/telegram/webhook/unregister` → retire le webhook (admin) ;
+- `GET  /api/v1/telegram/webhook/info`       → état du webhook (admin).
+
+Aucun jeton n'est jamais renvoyé par ces routes.
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+
+from .. import telegram
+from ..auth import require_admin
+from ..db import connect
+from ..repositories import operations
+
+router = APIRouter(prefix="/api/v1/telegram", tags=["telegram"])
+
+DEFAULT_WEBHOOK_URL = "https://horizon.mayela-crm.com/api/v1/telegram/webhook"
+
+
+def _env(name: str) -> str:
+    return (os.getenv(name) or "").strip()
+
+
+def public_url() -> str:
+    return _env("HORIZON_TELEGRAM_WEBHOOK_URL") or DEFAULT_WEBHOOK_URL
+
+
+async def _process(update: dict[str, Any]) -> None:
+    """Traite un message reçu : commande d'aide, sinon réponse de l'assistant."""
+    message = update.get("message") or update.get("edited_message") or {}
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id")
+    text = str(message.get("text") or "").strip()
+    if not chat_id or not text:
+        return
+    command = text.split()[0].split("@")[0].lower()
+    if command in ("/start", "/help"):
+        reply = telegram.HELP_TEXT
+    else:
+        with connect() as db:
+            reply = await telegram.ai_reply(db, text)
+    try:
+        await telegram.send_message(chat_id, reply)
+    except telegram.TelegramError:
+        # Envoi « best effort » : un échec ne doit pas déclencher de renvoi en boucle.
+        pass
+
+
+@router.post("/webhook")
+async def telegram_webhook(request: Request, background: BackgroundTasks) -> dict[str, Any]:
+    """Reçoit un message Telegram. Réponse immédiate ; le traitement continue après."""
+    secret = _env("HORIZON_TELEGRAM_WEBHOOK_SECRET")
+    if secret and request.headers.get("x-telegram-bot-api-secret-token") != secret:
+        raise HTTPException(403, "Secret de webhook invalide.")
+    try:
+        update = await request.json()
+    except ValueError as error:
+        raise HTTPException(400, "Charge utile invalide.") from error
+    background.add_task(_process, update)
+    return {"ok": True}
+
+
+@router.post("/webhook/register")
+def telegram_webhook_register(actor: str = Depends(require_admin)) -> dict[str, Any]:
+    """Enregistre le webhook auprès de Telegram (le secret est lu côté serveur)."""
+    url = public_url()
+    secret = _env("HORIZON_TELEGRAM_WEBHOOK_SECRET")
+    try:
+        result = asyncio.run(telegram.set_webhook(url, secret))
+    except telegram.TelegramError as error:
+        raise HTTPException(400, str(error)) from error
+    with connect() as db:
+        operations.log(
+            db, actor=actor, action="telegram.webhook", target_type="telegram",
+            target_id=None, detail=f"Webhook enregistré sur {url}.",
+        )
+    return result
+
+
+@router.post("/webhook/unregister")
+def telegram_webhook_unregister(actor: str = Depends(require_admin)) -> dict[str, Any]:
+    try:
+        result = asyncio.run(telegram.delete_webhook())
+    except telegram.TelegramError as error:
+        raise HTTPException(400, str(error)) from error
+    with connect() as db:
+        operations.log(
+            db, actor=actor, action="telegram.webhook", target_type="telegram",
+            target_id=None, detail="Webhook retiré.",
+        )
+    return result
+
+
+@router.get("/webhook/info")
+def telegram_webhook_info(actor: str = Depends(require_admin)) -> dict[str, Any]:
+    try:
+        info = asyncio.run(telegram.webhook_info())
+    except telegram.TelegramError as error:
+        raise HTTPException(400, str(error)) from error
+    return {"info": info}
