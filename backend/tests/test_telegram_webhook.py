@@ -96,3 +96,35 @@ def test_webhook_secret_valide(client, monkeypatch):
         headers={"X-Telegram-Bot-Api-Secret-Token": "s3cret"},
     )
     assert response.status_code == 200, response.text
+
+
+def test_assistant_horizon_est_seed(client):
+    """Le système HORIZON ASSISTANT et son agent existent, avec des mains attribuées."""
+    agents = client.get(
+        "/api/v1/agents", params={"orchestrator_id": "system-horizon-assistant"}
+    ).json()["items"]
+    assert agents and agents[0]["id"] == "agent-horizon-assistant"
+    tools = client.get("/api/v1/agents/agent-horizon-assistant/tools").json()["items"]
+    ids = [tool["id"] for tool in tools]
+    assert "tool-horizon" in ids
+    assert "tool-web-search" in ids
+    assert "tool-file-read" in ids
+
+
+def test_tool_horizon_overview(client):
+    """La main tool-horizon renvoie l'état RÉEL de HORIZON (compteurs), sans invention."""
+    response = client.post(
+        "/api/v1/tools/tool-horizon/run", json={"params": {"action": "overview"}}
+    )
+    assert response.status_code == 200, response.text
+    counts = response.json()["result"]["counts"]
+    assert "projects" in counts and isinstance(counts["projects"], int)
+    assert "documents" in counts
+
+
+def test_tool_horizon_projects(client):
+    response = client.post(
+        "/api/v1/tools/tool-horizon/run", json={"params": {"action": "projects", "limit": 5}}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["result"]["action"] == "projects"

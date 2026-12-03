@@ -530,6 +530,53 @@ async def _monitoring(db, params: dict[str, Any]) -> dict[str, Any]:
     return {"counts": counts, "checked_at": _stamp()}
 
 
+@handler("tool-horizon")
+async def _horizon(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Vue RÉELLE de HORIZON : projets, missions, mémoire, connecteurs, journal.
+
+    Aucune donnée n'est inventée : on lit la base locale et on renvoie exactement
+    ce qu'elle contient (borné par `limit`). Cette main donne à un agent l'accès
+    aux **données à jour** de HORIZON (projets en cours, missions, mémoire, etc.).
+    """
+    action = str(params.get("action") or "overview").strip().lower()
+    try:
+        limit = max(1, min(int(params.get("limit") or 20), 100))
+    except (TypeError, ValueError):
+        limit = 20
+
+    def rows(sql: str, args: tuple = ()) -> list[dict[str, Any]]:
+        return [dict(row) for row in db.execute(sql, args).fetchall()]
+
+    if action == "overview":
+        counts: dict[str, int] = {}
+        for table in (
+            "projects", "orchestrators", "agents", "missions", "documents",
+            "integrations", "tools", "skills", "mcp_servers",
+        ):
+            try:
+                counts[table] = db.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]
+            except Exception:  # table absente d'une base ancienne : on l'ignore
+                continue
+        return {"action": action, "checked_at": _stamp(), "counts": counts}
+
+    queries = {
+        "projects": "SELECT * FROM projects ORDER BY updated_at DESC LIMIT ?",
+        "missions": "SELECT * FROM missions ORDER BY created_at DESC LIMIT ?",
+        "documents": "SELECT * FROM documents ORDER BY created_at DESC LIMIT ?",
+        "connectors": "SELECT * FROM integrations ORDER BY name LIMIT ?",
+        "orchestrators": "SELECT * FROM orchestrators ORDER BY name LIMIT ?",
+        "operations": "SELECT * FROM operation_log ORDER BY created_at DESC LIMIT ?",
+    }
+    sql = queries.get(action)
+    if sql is None:
+        raise ToolError(
+            "Action inconnue (overview, projects, missions, documents, connectors, "
+            "orchestrators, operations)."
+        )
+    items = rows(sql, (limit,))
+    return {"action": action, "count": len(items), "checked_at": _stamp(), "items": items}
+
+
 @handler("tool-sandbox")
 async def _sandbox(_db, params: dict[str, Any]) -> dict[str, Any]:
     WORKSPACE.mkdir(parents=True, exist_ok=True)

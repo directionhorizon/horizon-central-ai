@@ -771,6 +771,49 @@ MARKETING_360_AGENT_TOOLS: dict[str, tuple[str, ...]] = {
     "agent-marketing-360-digital": ("tool-mcp",),
 }
 
+#: Assistant conversationnel HORIZON (ex. bot Telegram) : accès **lecture** aux
+#: données réelles (projets, missions, mémoire, fiches), au web et aux fichiers.
+#: `max_tool_calls` > 0 active la boucle d'outils (le modèle peut consulter avant
+#: de répondre). Aucune action sensible n'est attribuée : l'assistant lit, il n'agit pas.
+HORIZON_ASSISTANT_SEED = {
+    "id": "system-horizon-assistant",
+    "name": "HORIZON ASSISTANT",
+    "kind": "horizon",
+    "description": (
+        "Assistant conversationnel de HORIZON : répond aux messages en s'appuyant "
+        "sur les données réelles (projets, missions, mémoire, connecteurs) et le web."
+    ),
+    "config_json": '{"max_tool_calls": 4}',
+}
+
+HORIZON_ASSISTANT_AGENT = {
+    "id": "agent-horizon-assistant",
+    "name": "HORIZON Assistant",
+    "role": "orchestrator",
+    "description": "Répond aux messages en consultant les données réelles de HORIZON.",
+    "spec": (
+        "Tu es l'assistant de HORIZON CENTRAL AI. Réponds en français, de façon claire "
+        "et brève. Tu disposes d'outils RÉELS pour consulter HORIZON (projets, missions, "
+        "mémoire, connecteurs, journal, fichiers, web) : utilise-les dès qu'une question "
+        "porte sur des données. N'invente jamais une donnée : si l'information n'est pas "
+        "disponible, dis-le simplement. Ne prétends jamais avoir exécuté une action."
+    ),
+}
+
+HORIZON_ASSISTANT_TOOLS = (
+    "tool-horizon",
+    "tool-memory",
+    "tool-monitoring",
+    "tool-skills",
+    "tool-plan",
+    "tool-web-search",
+    "tool-web-extract",
+    "tool-file-list",
+    "tool-file-read",
+    "tool-audit-log",
+    "tool-data-extract",
+)
+
 #: Répertoire des fichiers sources du catalogue de skills, classés par catégorie.
 #: Chaque fichier JSON décrit une série de compétences (métadonnées uniquement,
 #: jamais de code exécutable). C'est la source de vérité, versionnée dans le dépôt.
@@ -987,6 +1030,52 @@ def _ensure_marketing_360(db: sqlite3.Connection) -> None:
                 )
 
 
+def _ensure_horizon_assistant(db: sqlite3.Connection) -> None:
+    """Enregistre le système HORIZON ASSISTANT, son agent et ses mains (lecture).
+
+    Idempotent : aucune édition locale n'est écrasée. Les mains absentes du
+    catalogue sont simplement ignorées (aucune erreur).
+    """
+    stamp = now()
+    exists = db.execute(
+        "SELECT id FROM orchestrators WHERE id=?", (HORIZON_ASSISTANT_SEED["id"],)
+    ).fetchone()
+    if not exists:
+        db.execute(
+            """INSERT INTO orchestrators
+               (id,name,kind,description,endpoint,version,status,health_status,config_json,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                HORIZON_ASSISTANT_SEED["id"], HORIZON_ASSISTANT_SEED["name"],
+                HORIZON_ASSISTANT_SEED["kind"], HORIZON_ASSISTANT_SEED["description"],
+                "", "1.0.0", "active", "unverified", HORIZON_ASSISTANT_SEED["config_json"],
+                stamp, stamp,
+            ),
+        )
+    agent = HORIZON_ASSISTANT_AGENT
+    present = db.execute("SELECT id FROM agents WHERE id=?", (agent["id"],)).fetchone()
+    if not present:
+        db.execute(
+            """INSERT INTO agents
+               (id,orchestrator_id,name,role,description,spec,status,created_at,updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (
+                agent["id"], HORIZON_ASSISTANT_SEED["id"], agent["name"], agent["role"],
+                agent["description"], agent["spec"], "active", stamp, stamp,
+            ),
+        )
+
+    def _tool_exists(tool_id: str) -> bool:
+        return db.execute("SELECT id FROM tools WHERE id=?", (tool_id,)).fetchone() is not None
+
+    for tool_id in HORIZON_ASSISTANT_TOOLS:
+        if _tool_exists(tool_id):
+            db.execute(
+                "INSERT OR IGNORE INTO agent_tools(agent_id,tool_id,created_at) VALUES(?,?,?)",
+                (agent["id"], tool_id, stamp),
+            )
+
+
 def _ensure_tools_catalog(db: sqlite3.Connection) -> None:
     """Installe le catalogue des mains (outils) depuis les fichiers classés.
 
@@ -1109,5 +1198,6 @@ def run_migrations() -> list[str]:
         _ensure_skills_catalog(db)
         _ensure_tools_catalog(db)
         _ensure_marketing_360(db)
+        _ensure_horizon_assistant(db)
         db.commit()
     return applied

@@ -92,25 +92,24 @@ async def webhook_info() -> dict[str, Any]:
 
 
 async def ai_reply(db: Any, text: str) -> str:
-    """Réponse de l'assistant HORIZON (ou message d'erreur honnête)."""
-    from . import llm, native_engine
+    """Réponse de l'assistant HORIZON, avec accès aux **données réelles** (outils).
+
+    L'assistant peut consulter HORIZON (projets, missions, mémoire, connecteurs,
+    fichiers, web) avant de répondre, via la boucle d'outils du moteur natif.
+    """
+    from . import native_engine
 
     if not text.strip():
         return HELP_TEXT
     try:
-        provider = native_engine.choose_provider(db)
-    except native_engine.NativeEngineError:
-        return "⚠️ Aucun modèle IA n'est configuré : je ne peux pas répondre pour l'instant."
-    try:
-        result = await llm.chat(
-            provider,
-            [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": text[:4000]},
-            ],
-            temperature=0.3,
-            timeout_s=AI_TIMEOUT_S,
-        )
-    except llm.LLMError as error:
-        return f"⚠️ Le modèle a échoué : {error}"
-    return str(result.get("content") or "").strip() or "⚠️ Réponse vide du modèle."
+        result = await native_engine.run_assistant(db, text[:4000])
+    except native_engine.NativeEngineError as error:
+        return f"⚠️ Assistant indisponible : {error}"
+    output = str(result.get("output") or "").strip()
+    if not output:
+        return "⚠️ Je n'ai pas pu produire de réponse."
+    tools = (result.get("runtime") or {}).get("tools") or []
+    used = [str(item.get("tool_id")) for item in tools if item.get("ok")]
+    if used:
+        output += "\n\n🔎 Données consultées : " + ", ".join(used)
+    return output

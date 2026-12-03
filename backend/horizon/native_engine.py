@@ -374,3 +374,24 @@ async def run_mission(
             "tools": tools_used,
         },
     }
+
+
+#: Système dédié à l'assistant conversationnel (Telegram, etc.).
+ASSISTANT_SYSTEM_ID = "system-horizon-assistant"
+
+
+async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
+    """Répond à un message en s'appuyant sur les données réelles de HORIZON.
+
+    Réutilise la boucle d'outils de `run_mission` : l'agent du système
+    « HORIZON ASSISTANT » peut **consulter** les données (projets, missions,
+    mémoire, connecteurs, fichiers, web) avant de répondre. Chaque appel passe par
+    le gate central : l'assistant ne dispose que des mains qui lui sont attribuées.
+    """
+    from .repositories import orchestrators as orchestrators_repo
+
+    system = orchestrators_repo.get_orchestrator(db, ASSISTANT_SYSTEM_ID)
+    if system is None:
+        raise NativeEngineError("Assistant HORIZON non enregistré (system-horizon-assistant).")
+    mission = {"title": "Message reçu", "description": text, "priority": "normal"}
+    return await run_mission(db, system, mission)
