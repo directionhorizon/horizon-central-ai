@@ -22,7 +22,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Iterable
 from urllib.parse import quote
 
 import httpx
@@ -530,6 +530,48 @@ async def _monitoring(db, params: dict[str, Any]) -> dict[str, Any]:
     return {"counts": counts, "checked_at": _stamp()}
 
 
+#: Préfixes que les modèles ajoutent souvent aux noms d'action.
+_ACTION_PREFIXES = (
+    "get_", "list_", "fetch_", "read_", "show_", "retrieve_", "affiche_", "retourne_",
+)
+#: Synonymes (FR/EN) ramenés aux actions réellement supportées par les mains.
+_ACTION_ALIASES = {
+    "projet": "projects", "projets": "projects",
+    "mission": "missions",
+    "document": "documents", "doc": "documents", "docs": "documents",
+    "connecteur": "connectors", "connecteurs": "connectors",
+    "integration": "connectors", "integrations": "connectors",
+    "orchestrateur": "orchestrators", "orchestrateurs": "orchestrators",
+    "operation": "operations", "journal": "operations", "logs": "operations",
+    "historique": "operations", "operations_log": "operations",
+    "resume": "overview", "summary": "overview", "etat": "overview",
+    "status": "overview", "vue": "overview",
+}
+
+
+def normalize_action(raw: Any, known: Iterable[str]) -> str:
+    """Ramène une action proposée par un modèle à une action réellement supportée.
+
+    Les modèles écrivent volontiers `get_projects`, `projets` ou `list_missions`.
+    On retire les préfixes, on traduit les synonymes et on ajuste le pluriel :
+    la main répond alors, au lieu d'échouer sur une différence de vocabulaire.
+    """
+    value = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    for prefix in _ACTION_PREFIXES:
+        if value.startswith(prefix):
+            value = value[len(prefix):]
+            break
+    value = _ACTION_ALIASES.get(value, value)
+    known_set = {str(item) for item in known}
+    if value in known_set:
+        return value
+    if value.endswith("s") and value[:-1] in known_set:
+        return value[:-1]
+    if f"{value}s" in known_set:
+        return f"{value}s"
+    return value
+
+
 @handler("tool-horizon")
 async def _horizon(db, params: dict[str, Any]) -> dict[str, Any]:
     """Vue RÉELLE de HORIZON : projets, missions, mémoire, connecteurs, journal.
@@ -538,7 +580,12 @@ async def _horizon(db, params: dict[str, Any]) -> dict[str, Any]:
     ce qu'elle contient (borné par `limit`). Cette main donne à un agent l'accès
     aux **données à jour** de HORIZON (projets en cours, missions, mémoire, etc.).
     """
-    action = str(params.get("action") or "overview").strip().lower()
+    known_actions = (
+        "overview", "projects", "missions", "documents",
+        "connectors", "orchestrators", "operations",
+    )
+    # Tolérance : `get_projects`, `projets`, `list_missions`… sont ramenés à l'action réelle.
+    action = normalize_action(params.get("action") or "overview", known_actions)
     try:
         limit = max(1, min(int(params.get("limit") or 20), 100))
     except (TypeError, ValueError):

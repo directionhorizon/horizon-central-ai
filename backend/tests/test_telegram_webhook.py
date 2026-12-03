@@ -153,3 +153,28 @@ def test_tool_horizon_projects(client):
     )
     assert response.status_code == 200, response.text
     assert response.json()["result"]["action"] == "projects"
+
+
+def test_normalize_action_tolere_le_vocabulaire_des_modeles():
+    """Les modèles écrivent `get_projects`, `projets`, `list_missions` : on comprend."""
+    from horizon import tool_runtime
+
+    known = ("overview", "projects", "missions", "connectors")
+    assert tool_runtime.normalize_action("get_projects", known) == "projects"
+    assert tool_runtime.normalize_action("LIST_MISSIONS", known) == "missions"
+    assert tool_runtime.normalize_action("projet", known) == "projects"
+    assert tool_runtime.normalize_action("projets", known) == "projects"
+    assert tool_runtime.normalize_action("integrations", known) == "connectors"
+    assert tool_runtime.normalize_action("resume", known) == "overview"
+    assert tool_runtime.normalize_action("overview", known) == "overview"
+    # Un mot vraiment inconnu reste tel quel (l'appelant décide alors de refuser).
+    assert tool_runtime.normalize_action("xyz", known) == "xyz"
+
+
+def test_tool_horizon_accepte_les_synonymes(client):
+    """`action=get_projects` (ce que propose le modèle) doit répondre, pas échouer."""
+    for action in ("get_projects", "projects", "projets", "list_missions", "get_projects"):
+        response = client.post(
+            "/api/v1/tools/tool-horizon/run", json={"params": {"action": action}}
+        )
+        assert response.status_code == 200, (action, response.text)
