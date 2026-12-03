@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from horizon import channels as channels_repo
 from horizon import conversation
 from horizon import llm as llm_adapter
 from horizon import mayela_feed
@@ -33,7 +34,8 @@ from horizon.repositories import operations as operations_repo
 from horizon.routers import core as core_router
 from horizon.routers import (
     approvals,
-    agents, assistant as assistant_router, auth as auth_router, diagnostics, documents,
+    agents, assistant as assistant_router, auth as auth_router, channels as channels_router,
+    diagnostics, documents,
     legal,
     events as events_router, integrations, llm_models, mcp as mcp_router,
     mayela, missions, oauth as oauth_router, operations, orchestrators, payment_webhooks, payments,
@@ -71,6 +73,10 @@ def init_db() -> None:
             role TEXT NOT NULL CHECK(role IN ('user','assistant','system')),
             content TEXT NOT NULL, created_at TEXT NOT NULL
         )""")
+    # Bouches autorisées (app web, bot Telegram…) : décrites en base, jamais figées dans
+    # le code — on peut en changer l'état ou l'accès sans redéployer.
+    with connect() as db:
+        channels_repo.ensure_table(db)
 
 
 @asynccontextmanager
@@ -90,6 +96,8 @@ async def lifespan(_: FastAPI):
         # Nettoyage idempotent : une seule fiche par fournisseur OAuth (les doublons
         # hérités sont archivés — suppression logique, rien n'est purgé).
         integrations_repo.dedupe_oauth(db)
+        # Bouches autorisées : amorçage unique (les réglages en base ne sont jamais écrasés).
+        channels_repo.seed(db)
     # Synchronisation automatique : inactif par défaut (HORIZON_SYNC_AUTO=1
     # pour l'activer). Le démarrage n'est jamais bloqué par le réseau.
     worker = asyncio.create_task(sync_worker.run_loop())
@@ -223,6 +231,7 @@ for module in (
     sync,
     system,
     telegram_router,
+    channels_router,
     diagnostics,
     core_router,
     events_router,

@@ -377,6 +377,37 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     "tool-social-post": _obj({"text": _S, "platform": _S}),
     "tool-schedule": _obj({"task": _S, "when": _S, "request": _S, "text": _S}),
     "tool-notifications": _obj({"action": _S, "message": _S, "limit": _I}),
+    # --- GitHub (dépôts, code, tickets) ---
+    "tool-github": _obj(
+        {
+            "action": {
+                "type": "string",
+                "enum": [
+                    "repos", "repo", "issues", "pulls", "commits",
+                    "branches", "file", "search", "runs", "me",
+                ],
+            },
+            "owner": _S, "repo": _S, "path": _S, "query": _S, "branch": _S, "limit": _I,
+        }
+    ),
+    "tool-github-write": _obj(
+        {
+            "action": {"type": "string", "enum": ["issue", "comment", "pr", "file"]},
+            "owner": _S, "repo": _S, "title": _S, "body": _S, "number": _S,
+            "path": _S, "content": _S, "branch": _S, "head": _S, "base": _S,
+            "message": _S,
+        }
+    ),
+    # --- Bouches autorisées (voies de commande) ---
+    "tool-channels": _obj(
+        {
+            "action": {"type": "string", "enum": ["list", "get", "update"]},
+            "channel_id": _S,
+            "status": _S,
+            "description": _S,
+            "allowed_chat_ids": {"type": "array", "items": _S},
+        }
+    ),
 }
 
 

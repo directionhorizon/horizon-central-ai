@@ -847,6 +847,11 @@ HORIZON_ASSISTANT_TOOLS = (
     "tool-instagram",
     "tool-tiktok",
     "tool-telegram-bot",
+    # GitHub (dépôts, tickets, code) — déjà branché via HORIZON_GITHUB_TOKEN
+    "tool-github",
+    "tool-github-write",
+    # Bouches autorisées (les voies de commande de HORIZON, réglables à chaud)
+    "tool-channels",
     # Création, ordonnancement, notification
     "tool-image-generate",
     "tool-schedule",

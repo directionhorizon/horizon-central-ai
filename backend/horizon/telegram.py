@@ -42,13 +42,21 @@ def _env(name: str) -> str:
 
 
 def allowed_chat_ids() -> set[str]:
-    """Chats autorisés à parler au bot.
+    """Chats autorisés à parler au bot, lus dans le **registre des bouches** (base).
 
-    Par défaut, le chat propriétaire (`HORIZON_TELEGRAM_CHAT_ID`). Pour plusieurs
-    personnes, `HORIZON_TELEGRAM_ALLOWED_CHAT_IDS` (séparés par des virgules).
+    Les bouches ne sont **pas figées dans le code** : on peut changer l'accès sans
+    redéployer. L'environnement ne sert que d'amorçage et de repli si la base est
+    indisponible.
     """
-    raw = _env("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS") or _env("HORIZON_TELEGRAM_CHAT_ID")
-    return {part.strip() for part in raw.replace(";", ",").split(",") if part.strip()}
+    try:
+        from . import channels as channels_repo
+        from .db import connect
+
+        with connect() as db:
+            return channels_repo.allowed_chat_ids(db, "telegram")
+    except Exception:  # noqa: BLE001 — repli honnête sur la configuration d'environnement
+        raw = _env("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS") or _env("HORIZON_TELEGRAM_CHAT_ID")
+        return {part.strip() for part in raw.replace(";", ",").split(",") if part.strip()}
 
 
 def is_allowed_chat(chat_id: Any) -> bool:

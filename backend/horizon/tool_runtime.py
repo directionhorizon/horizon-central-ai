@@ -11,6 +11,7 @@ chaque commande a un délai maximal, et les sorties sont bornées.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from contextvars import ContextVar
 
@@ -633,6 +634,340 @@ async def _mission_run(db, params: dict[str, Any]) -> dict[str, Any]:
         "run_id": result.get("run_id"),
         "output": str(result.get("output") or "")[:4000],
     }
+
+
+GITHUB_API = "https://api.github.com"
+
+
+def _github_headers() -> dict[str, str]:
+    token = _env("HORIZON_GITHUB_TOKEN")
+    if not token:
+        raise ToolError(
+            "Aucun jeton GitHub configuré (HORIZON_GITHUB_TOKEN). "
+            "Créez un jeton d'accès personnel et ajoutez-le aux secrets du dépôt."
+        )
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "HORIZON-CENTRAL-AI",
+    }
+
+
+async def _github_request(method: str, path: str, *, params: Any = None, payload: Any = None) -> Any:
+    """Appel GitHub réel. Les erreurs sont explicites (jamais de faux résultat)."""
+    try:
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+            response = await client.request(
+                method, f"{GITHUB_API}{path}",
+                headers=_github_headers(), params=params or {}, json=payload,
+            )
+    except httpx.HTTPError as error:
+        raise ToolError(f"GitHub injoignable ({type(error).__name__}).") from error
+    if response.status_code == 404:
+        raise ToolError("Ressource GitHub introuvable (dépôt, numéro ou chemin).")
+    if response.status_code in (401, 403):
+        raise ToolError(
+            f"GitHub a refusé l'accès (HTTP {response.status_code}) : "
+            "vérifiez le jeton (HORIZON_GITHUB_TOKEN) et ses permissions."
+        )
+    if response.status_code >= 400:
+        raise ToolError(f"GitHub a refusé la requête (HTTP {response.status_code}).")
+    if response.status_code == 204:
+        return {}
+    try:
+        return response.json()
+    except ValueError:
+        return {}
+
+
+def _github_repo(params: dict[str, Any]) -> tuple[str, str]:
+    """Owner + dépôt, avec repli sur `HORIZON_GITHUB_REPO` (« owner/name »)."""
+    owner = _pick(params, "owner", "org", "organisation", "proprietaire")
+    repo = _pick(params, "repo", "depot", "repository")
+    if not owner or not repo:
+        d_owner, _, d_repo = _env("HORIZON_GITHUB_REPO").partition("/")
+        owner = owner or d_owner.strip()
+        repo = repo or d_repo.strip()
+    if not owner or not repo:
+        raise ToolError(
+            "Dépôt requis : précisez « owner » et « repo » "
+            "(ou définissez HORIZON_GITHUB_REPO = owner/name)."
+        )
+    return owner, repo
+
+
+@handler("tool-github")
+async def _github(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lit GitHub : dépôts, issues, pull requests, commits, branches, fichiers, recherche, workflows."""
+    action = _pick(params, "action", default="repos").lower().replace("-", "_").replace(" ", "_")
+    for prefix in ("get_", "list_", "fetch_", "read_", "show_"):
+        if action.startswith(prefix):
+            action = action[len(prefix):]
+            break
+    return await _github_read(action, params)
+
+
+async def _github_read(action: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Actions de LECTURE GitHub (aucune écriture)."""
+    limit = _limit_of(params, 20)
+
+    if action in ("me", "user", "whoami"):
+        data = await _github_request("GET", "/user")
+        return {"action": "me", "login": data.get("login"), "name": data.get("name")}
+
+    if action in ("search", "recherche"):
+        query = _pick(params, "query", "q", "recherche")
+        if not query:
+            raise ToolError("Recherche requise (query).")
+        data = await _github_request("GET", "/search/issues", params={"q": query, "per_page": limit})
+        items = [
+            {
+                "number": it.get("number"), "title": it.get("title"), "state": it.get("state"),
+                "url": it.get("html_url"),
+                "repository": str(it.get("repository_url") or "").split("/repos/")[-1],
+            }
+            for it in ((data or {}).get("items") or [])[:limit]
+        ]
+        return {"action": "search", "count": len(items), "items": items}
+
+    owner, repo = _github_repo(params)
+    base = f"/repos/{owner}/{repo}"
+    where = f"{owner}/{repo}"
+
+    if action in ("repos", "repositories", "depots"):
+        data = await _github_request(
+            "GET", "/user/repos", params={"per_page": limit, "sort": "updated"}
+        )
+        items = [
+            {
+                "full_name": it.get("full_name"), "private": it.get("private"),
+                "url": it.get("html_url"), "updated_at": it.get("updated_at"),
+            }
+            for it in (data or [])[:limit]
+        ]
+        return {"action": "repos", "count": len(items), "items": items}
+
+    if action in ("repo", "depot", "info"):
+        data = await _github_request("GET", base)
+        return {
+            "action": "repo",
+            "repo": {
+                "full_name": data.get("full_name"), "description": data.get("description"),
+                "default_branch": data.get("default_branch"), "private": data.get("private"),
+                "language": data.get("language"), "url": data.get("html_url"),
+            },
+        }
+
+    if action in ("issues", "tickets"):
+        data = await _github_request(
+            "GET", f"{base}/issues", params={"state": "open", "per_page": limit}
+        )
+        items = [
+            {
+                "number": it.get("number"), "title": it.get("title"), "state": it.get("state"),
+                "user": (it.get("user") or {}).get("login"), "url": it.get("html_url"),
+            }
+            for it in (data or []) if "pull_request" not in it
+        ]
+        return {"action": "issues", "repo": where, "count": len(items), "items": items}
+
+    if action in ("pulls", "pull_requests", "prs"):
+        data = await _github_request(
+            "GET", f"{base}/pulls", params={"state": "open", "per_page": limit}
+        )
+        items = [
+            {
+                "number": it.get("number"), "title": it.get("title"), "state": it.get("state"),
+                "user": (it.get("user") or {}).get("login"), "url": it.get("html_url"),
+            }
+            for it in (data or [])[:limit]
+        ]
+        return {"action": "pulls", "repo": where, "count": len(items), "items": items}
+
+    if action in ("commits",):
+        data = await _github_request("GET", f"{base}/commits", params={"per_page": limit})
+        items = []
+        for it in (data or [])[:limit]:
+            commit = it.get("commit") or {}
+            author = commit.get("author") or {}
+            items.append({
+                "sha": str(it.get("sha") or "")[:12],
+                "message": str(commit.get("message") or "").splitlines()[0][:120],
+                "author": author.get("name"), "date": author.get("date"),
+            })
+        return {"action": "commits", "repo": where, "count": len(items), "items": items}
+
+    if action in ("branches",):
+        data = await _github_request("GET", f"{base}/branches", params={"per_page": limit})
+        items = [
+            {"name": it.get("name"), "sha": str((it.get("commit") or {}).get("sha") or "")[:12]}
+            for it in (data or [])[:limit]
+        ]
+        return {"action": "branches", "repo": where, "count": len(items), "items": items}
+
+    if action in ("file", "fichier", "content"):
+        path = _pick(params, "path", "chemin", "fichier")
+        if not path:
+            raise ToolError("Chemin de fichier requis (path).")
+        data = await _github_request(
+            "GET", f"{base}/contents/{path.lstrip('/')}",
+            params={"ref": _pick(params, "branch", "branche", "ref") or "HEAD"},
+        )
+        content = ""
+        if isinstance(data, dict) and data.get("content"):
+            try:
+                content = base64.b64decode(data["content"]).decode("utf-8", errors="replace")
+            except Exception:  # noqa: BLE001 — contenu binaire : on n'invente rien
+                content = ""
+        return {
+            "action": "file", "path": path, "size": (data or {}).get("size"),
+            "sha": (data or {}).get("sha"), "content": content[: MAX_OUTPUT // 2],
+        }
+
+    if action in ("runs", "workflows", "actions"):
+        data = await _github_request("GET", f"{base}/actions/runs", params={"per_page": limit})
+        items = [
+            {
+                "id": it.get("id"), "name": it.get("name"), "status": it.get("status"),
+                "conclusion": it.get("conclusion"), "branch": it.get("head_branch"),
+                "created_at": it.get("created_at"), "url": it.get("html_url"),
+            }
+            for it in (((data or {}).get("workflow_runs")) or [])[:limit]
+        ]
+        return {"action": "runs", "repo": where, "count": len(items), "items": items}
+
+    raise ToolError(
+        "Action GitHub inconnue (repos, repo, issues, pulls, commits, branches, file, "
+        "search, runs, me)."
+    )
+
+
+@handler("tool-github-write")
+async def _github_write(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Agit sur GitHub : créer une issue, commenter, ouvrir une pull request, écrire un fichier."""
+    action = _pick(params, "action", default="issue").lower().replace("-", "_").replace(" ", "_")
+    for prefix in ("create_", "open_", "post_", "write_"):
+        if action.startswith(prefix):
+            action = action[len(prefix):]
+            break
+    owner, repo = _github_repo(params)
+    base = f"/repos/{owner}/{repo}"
+
+    if action in ("issue", "issues", "ticket"):
+        title = _pick(params, "title", "titre", "name")
+        if not title:
+            raise ToolError("Titre de l'issue requis (title).")
+        data = await _github_request(
+            "POST", f"{base}/issues",
+            payload={"title": title, "body": _pick(params, "body", "description", "texte")},
+        )
+        return {"created": True, "repo": f"{owner}/{repo}",
+                "number": data.get("number"), "url": data.get("html_url")}
+
+    if action in ("comment", "commentaire"):
+        number = _pick(params, "number", "issue", "num")
+        body = _pick(params, "body", "text", "texte", "comment")
+        if not number or not body:
+            raise ToolError("Numéro et texte du commentaire requis (number, body).")
+        data = await _github_request(
+            "POST", f"{base}/issues/{number}/comments", payload={"body": body}
+        )
+        return {"created": True, "id": data.get("id"), "url": data.get("html_url")}
+
+    if action in ("pr", "pull_request", "pulls"):
+        title = _pick(params, "title", "titre")
+        head = _pick(params, "head", "source", "branche")
+        if not title or not head:
+            raise ToolError("Titre et branche source requis (title, head).")
+        data = await _github_request(
+            "POST", f"{base}/pulls",
+            payload={
+                "title": title, "head": head,
+                "base": _pick(params, "base", "cible", "target") or "main",
+                "body": _pick(params, "body", "description"),
+            },
+        )
+        return {"created": True, "number": data.get("number"), "url": data.get("html_url")}
+
+    if action in ("file", "fichier", "content"):
+        path = _pick(params, "path", "chemin")
+        content = _pick(params, "content", "contenu", "text", "texte")
+        if not path or not content:
+            raise ToolError("Chemin et contenu requis (path, content).")
+        branch = _pick(params, "branch", "branche") or None
+        existing: Any = None
+        try:
+            existing = await _github_request(
+                "GET", f"{base}/contents/{path.lstrip('/')}",
+                params={"ref": branch} if branch else {},
+            )
+        except ToolError:
+            existing = None
+        payload: dict[str, Any] = {
+            "message": _pick(
+                params, "message", "commit_message",
+                default=f"Mise à jour de {path} par HORIZON",
+            ),
+            "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+        }
+        if branch:
+            payload["branch"] = branch
+        if isinstance(existing, dict) and existing.get("sha"):
+            payload["sha"] = existing["sha"]
+        data = await _github_request("PUT", f"{base}/contents/{path.lstrip('/')}", payload=payload)
+        return {
+            "written": True, "repo": f"{owner}/{repo}", "path": path,
+            "sha": ((data or {}).get("content") or {}).get("sha"),
+            "url": ((data or {}).get("commit") or {}).get("html_url"),
+        }
+
+    raise ToolError("Action inconnue (issue, comment, pr, file).")
+
+
+@handler("tool-channels")
+async def _channels(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Liste ou règle les BOUCHES autorisées (app web, bot Telegram…).
+
+    Les bouches ne sont **pas figées dans le code** : elles vivent en base, donc on
+    peut en changer l'état ou l'accès sans redéployer.
+    """
+    from . import channels as channels_repo
+
+    action = _pick(params, "action", default="list").lower()
+    channel_id = _pick(params, "channel_id", "id", "bouche")
+
+    if action in ("", "list", "lister", "all"):
+        items = channels_repo.list_channels(db)
+        return {"count": len(items), "items": items}
+
+    if action in ("get", "detail", "voir") and channel_id:
+        item = channels_repo.get_channel(db, channel_id)
+        if item is None:
+            raise ToolError(f"Bouche « {channel_id} » introuvable.")
+        return {"channel": item}
+
+    if action in ("update", "set", "regler", "modifier", "patch") and channel_id:
+        changes: dict[str, Any] = {}
+        status = _pick(params, "status", "etat")
+        if status:
+            changes["status"] = status
+        description = _pick(params, "description")
+        if description:
+            changes["description"] = description
+        if "allowed_chat_ids" in params:
+            changes["allowed_chat_ids"] = params.get("allowed_chat_ids")
+        if not changes:
+            raise ToolError("Rien à modifier (status, description, allowed_chat_ids).")
+        try:
+            updated = channels_repo.update_channel(db, channel_id, changes)
+        except ValueError as error:
+            raise ToolError(str(error)) from error
+        if updated is None:
+            raise ToolError(f"Bouche « {channel_id} » introuvable.")
+        return {"updated": True, "channel": updated}
+
+    raise ToolError("Action attendue : list, get ou update (avec channel_id).")
 
 
 @handler("tool-mcp")

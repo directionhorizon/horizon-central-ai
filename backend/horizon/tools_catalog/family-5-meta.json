@@ -11,5 +11,6 @@
   {"id": "tool-mission-create", "family": "meta", "name": "Créer une mission", "description": "Crée une mission, rattachable à un projet.", "risk": "low", "channel": "native", "status": "planned"},
   {"id": "tool-mission-list", "family": "meta", "name": "Lister les missions", "description": "Liste les missions et leur avancement.", "risk": "low", "channel": "native", "status": "planned"},
   {"id": "tool-mission-run", "family": "meta", "name": "Exécuter une mission", "description": "Lance réellement une mission avec le moteur natif HORIZON et en trace le résultat.", "risk": "medium", "channel": "native", "status": "planned"},
+  {"id": "tool-channels", "family": "meta", "name": "Bouches autorisées", "description": "Lister et régler les voies de commande de HORIZON (app web, bot Telegram) : état, activation, accès.", "risk": "medium", "channel": "native", "status": "planned"},
   {"id": "tool-payment", "family": "meta", "name": "Paiement", "description": "Effectuer un paiement (validation humaine obligatoire).", "risk": "high", "channel": "connector", "status": "planned"}
 ]
