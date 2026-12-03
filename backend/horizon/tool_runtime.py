@@ -1393,9 +1393,22 @@ async def _google_token(db: Any, params: dict[str, Any]) -> str:
     if str(secret.get("provider") or "") != "google":
         raise ToolError("Cette connexion OAuth n'est pas une connexion Google.")
     if oauth_connectors.is_token_expired(secret):
-        rafraichi = await oauth_connectors.refresh_access_token(row["id"])
+        rafraichi, raison = await oauth_connectors.refresh_access_token_detailed(row["id"])
         if rafraichi is not None:
             secret = rafraichi
+        elif raison:
+            # Échec VISIBLE (plus jamais silencieux) : la fiche passe en « expired »
+            # avec le motif exact, et l'appelant reçoit quoi faire.
+            from .repositories import integrations as integrations_repo
+
+            try:
+                integrations_repo.record_check(db, row["id"], "expired", raison[:400])
+            except Exception:  # noqa: BLE001 — le refus prime sur le journal
+                pass
+            raise ToolError(
+                f"Autorisation « {row['id']} » inutilisable : {raison} "
+                "Reconnectez le compte dans Capacités → Connexions, puis réessayez."
+            )
     token = str(secret.get("access_token") or "").strip()
     if not token:
         raise ToolError(f"Connexion « {account} » non autorisée : reconnectez via OAuth.")

@@ -286,28 +286,34 @@ def is_token_expired(secret: dict[str, Any] | None, *, margin_s: int = 120) -> b
     return time.time() >= (stored_at + expires_in - margin_s)
 
 
-async def refresh_access_token(integration_id: str) -> dict[str, Any] | None:
-    """Renouvelle le jeton d'accès d'une connexion OAuth avec son `refresh_token`.
+async def refresh_access_token_detailed(
+    integration_id: str,
+) -> tuple[dict[str, Any] | None, str]:
+    """Renouvelle le jeton ET renvoie le **motif d'échec** (jamais silencieux).
 
-    Renvoie la connexion **mise à jour** (et l'enregistre), ou `None` si le
-    renouvellement n'est pas possible (pas de `refresh_token`, client absent,
-    refus du fournisseur) : l'appelant décide alors du message à afficher.
-
-    Le `refresh_token` n'est jamais renvoyé par une API ni journalisé.
+    Renvoie `(connexion_mise_a_jour, "")` en cas de succès, ou `(None, raison)`
+    avec une raison lisible (sans aucun secret). C'est ce qui permet à l'appelant
+    de marquer la fiche « expirée » et d'expliquer QUOI FAIRE, au lieu d'échouer
+    en silence.
     """
     secret = load_secret(integration_id)
     if not isinstance(secret, dict):
-        return None
+        return None, "connexion inconnue (aucun secret enregistré)."
     provider = str(secret.get("provider") or "")
     cfg = PROVIDERS.get(provider)
     endpoint = TOKEN_ENDPOINTS.get(provider)
     refresh = str(secret.get("refresh_token") or "").strip()
-    if cfg is None or not endpoint or not refresh:
-        return None
+    if cfg is None or not endpoint:
+        return None, f"fournisseur « {provider or '?'} » non pris en charge pour le renouvellement."
+    if not refresh:
+        return None, "aucun refresh_token enregistré : une reconnexion est nécessaire."
     client_id = _env(cfg["client_id_env"])
     client_secret = _env(cfg["client_secret_env"])
     if not client_id or not client_secret:
-        return None
+        return None, (
+            f"identifiants OAuth absents côté serveur ({cfg['client_id_env']} / "
+            f"{cfg['client_secret_env']})."
+        )
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.post(
@@ -319,17 +325,33 @@ async def refresh_access_token(integration_id: str) -> dict[str, Any] | None:
                     "refresh_token": refresh,
                 },
             )
-    except httpx.HTTPError:
-        return None
+    except httpx.HTTPError as error:
+        return None, f"réseau injoignable ({type(error).__name__})."
     if response.status_code >= 400:
-        return None
+        detail = ""
+        try:
+            data = response.json()
+            if isinstance(data, dict):
+                code = str(data.get("error") or "").strip()
+                desc = str(data.get("error_description") or "").strip()
+                detail = " : ".join(part for part in (code, desc) if part)
+        except ValueError:
+            detail = ""
+        detail = detail or f"HTTP {response.status_code}"
+        if "invalid_grant" in detail:
+            detail += (
+                " (autorisation expirée ou révoquée — c'est le cas des applications "
+                "Google Cloud laissées en statut « Testing » : le refresh_token y "
+                "expire au bout de 7 jours)"
+            )
+        return None, detail
     try:
         data = response.json()
     except ValueError:
-        return None
+        return None, "réponse du fournisseur illisible."
     token = str(data.get("access_token") or "").strip()
     if not token:
-        return None
+        return None, "le fournisseur n'a pas renvoyé de jeton d'accès."
     # Google ne renvoie pas toujours un nouveau refresh_token : on conserve l'ancien.
     store_secret(
         integration_id,
@@ -340,4 +362,19 @@ async def refresh_access_token(integration_id: str) -> dict[str, Any] | None:
             "expires_in": data.get("expires_in"),
         },
     )
-    return load_secret(integration_id)
+    return load_secret(integration_id), ""
+
+
+async def refresh_access_token(integration_id: str) -> dict[str, Any] | None:
+    """Renouvelle le jeton d'accès d'une connexion OAuth avec son `refresh_token`.
+
+    Renvoie la connexion **mise à jour** (et l'enregistre), ou `None` si le
+    renouvellement n'est pas possible (pas de `refresh_token`, client absent,
+    refus du fournisseur) : l'appelant décide alors du message à afficher.
+
+    Pour connaître la **raison** d'un `None`, utiliser `refresh_access_token_detailed`.
+
+    Le `refresh_token` n'est jamais renvoyé par une API ni journalisé.
+    """
+    secret, _reason = await refresh_access_token_detailed(integration_id)
+    return secret

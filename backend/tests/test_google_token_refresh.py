@@ -110,3 +110,33 @@ def test_fournisseur_sans_endpoint_de_renouvellement(client_google):
     oc.store_secret("session-meta", "meta", {"access_token": "vieux", "refresh_token": "r"})
     assert asyncio.run(oc.refresh_access_token("session-meta")) is None
     assert client_google.appels == []
+
+
+def test_motif_d_echec_rendu_visible(client_google):
+    """Un refus n'est plus SILENCIEUX : la raison exacte est renvoyée (sans secret)."""
+    _FauxClient.reponse = _FausseReponse(
+        400,
+        {"error": "invalid_grant", "error_description": "Token has been expired or revoked."},
+    )
+    oc.store_secret(
+        "session-expiree",
+        "google",
+        {
+            "access_token": "vieux",
+            "refresh_token": "refresh-secret-3",
+            "expires_in": 3600,
+            "stored_at": 1000,
+        },
+    )
+    secret, raison = asyncio.run(oc.refresh_access_token_detailed("session-expiree"))
+    assert secret is None
+    assert "invalid_grant" in raison
+    assert "Testing" in raison                  # explique POURQUOI (app non publiée)
+    assert "refresh-secret-3" not in raison     # jamais de secret dans le motif
+
+
+def test_motif_quand_aucun_refresh_token(client_google):
+    oc.store_secret("session-x", "google", {"access_token": "vieux", "expires_in": 3600})
+    secret, raison = asyncio.run(oc.refresh_access_token_detailed("session-x"))
+    assert secret is None
+    assert "reconnexion" in raison.lower()
