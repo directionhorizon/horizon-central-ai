@@ -850,6 +850,9 @@ HORIZON_ASSISTANT_TOOLS = (
     # GitHub (dépôts, tickets, code) — déjà branché via HORIZON_GITHUB_TOKEN
     "tool-github",
     "tool-github-write",
+    # Vue : capturer l'écran / analyser une image et la comprendre (multimodal)
+    "tool-vision",
+    "tool-ocr",
     # Bouches autorisées (les voies de commande de HORIZON, réglables à chaud)
     "tool-channels",
     # Création, ordonnancement, notification

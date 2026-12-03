@@ -410,6 +410,14 @@ _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "allowed_chat_ids": {"type": "array", "items": _S},
         }
     ),
+    # --- Vue : écran et images ---
+    "tool-vision": _obj(
+        {
+            "action": {"type": "string", "enum": ["screen", "analyze", "ocr"]},
+            "question": _S, "path": _S, "url": _S, "source": _S,
+        }
+    ),
+    "tool-ocr": _obj({"path": _S, "url": _S, "source": _S}),
 }
 
 

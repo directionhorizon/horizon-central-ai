@@ -1033,6 +1033,94 @@ async def _channels(db, params: dict[str, Any]) -> dict[str, Any]:
     raise ToolError("Action attendue : list, get ou update (avec channel_id).")
 
 
+async def _vision_describe(db: Any, image_b64: str, question: str = "", media: str = "image/png") -> str:
+    """Décrit une image par le modèle multimodal branché (message explicite si échec)."""
+    from . import vision
+
+    try:
+        return await vision.describe(db, image_b64, question, media_type=media)
+    except Exception as error:  # noqa: BLE001 — jamais d'invention, toujours un motif
+        raise ToolError(f"Analyse d'image impossible : {error}") from error
+
+
+@handler("tool-vision")
+async def _vision(db, params: dict[str, Any]) -> dict[str, Any]:
+    """VOIR : capturer l'écran (ou analyser une image) et en rendre une description RÉELLE.
+
+    Actions :
+    - `screen` : capture l'écran de la machine qui exécute HORIZON puis le décrit ;
+    - `analyze` : décrit une image (chemin local ou URL) ;
+    - `ocr` : retranscrit uniquement le texte lisible.
+    """
+    from . import vision
+
+    action = _pick(params, "action", default="screen").lower().replace("-", "_").replace(" ", "_")
+    for prefix in ("get_", "take_", "capture_", "do_"):
+        if action.startswith(prefix):
+            action = action[len(prefix):]
+            break
+    question = _pick(params, "question", "prompt", "consigne", "texte")
+
+    if action in ("", "screen", "ecran", "screenshot", "screen_capture"):
+        try:
+            path = vision.capture_screen()
+            image_b64 = vision.encode_image(path)
+        except vision.VisionError as error:
+            raise ToolError(str(error)) from error
+        description = await _vision_describe(db, image_b64, question)
+        return {
+            "action": "screen",
+            "file": str(path),
+            "octets": path.stat().st_size,
+            "description": description,
+        }
+
+    if action in ("analyze", "analyser", "image", "decrire", "read_image"):
+        source = _pick(params, "path", "url", "image", "fichier", "source")
+        if not source:
+            raise ToolError("Chemin (path) ou URL d'image requis.")
+        try:
+            if source.lower().startswith(("http://", "https://")):
+                image_b64 = await vision.fetch_image(source)
+                media = "image/jpeg"
+            else:
+                image_b64 = vision.encode_image(Path(source))
+                media = "image/png"
+        except vision.VisionError as error:
+            raise ToolError(str(error)) from error
+        description = await _vision_describe(db, image_b64, question, media)
+        return {"action": "analyze", "source": source, "description": description}
+
+    if action in ("ocr", "lire", "text", "texte"):
+        source = _pick(params, "path", "url", "image", "fichier", "source")
+        try:
+            if source and source.lower().startswith(("http://", "https://")):
+                image_b64 = await vision.fetch_image(source)
+            elif source:
+                image_b64 = vision.encode_image(Path(source))
+            else:
+                image_b64 = vision.encode_image(vision.capture_screen())
+        except vision.VisionError as error:
+            raise ToolError(str(error)) from error
+        question = (
+            "Retranscris UNIQUEMENT le texte visible sur cette image, ligne par ligne, "
+            "sans commentaire. Si aucun texte n'est lisible, réponds « aucun texte lisible »."
+        )
+        return {"action": "ocr", "texte": await _vision_describe(db, image_b64, question)}
+
+    raise ToolError(
+        "Action attendue : screen (capture l'écran), analyze (décrit une image), ocr (texte)."
+    )
+
+
+@handler("tool-ocr")
+async def _ocr(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Lit le TEXTE d'une image ou de l'écran (alias explicite de `tool-vision action=ocr`)."""
+    payload = dict(params or {})
+    payload["action"] = "ocr"
+    return await _vision(db, payload)
+
+
 @handler("tool-mcp")
 async def _mcp(db, params: dict[str, Any]) -> dict[str, Any]:
     from .mcp_client import MCPError, drop_session, get_session
