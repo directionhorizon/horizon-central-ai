@@ -443,7 +443,7 @@ async def _delegate(db, params: dict[str, Any]) -> dict[str, Any]:
 
 @handler("tool-mcp")
 async def _mcp(db, params: dict[str, Any]) -> dict[str, Any]:
-    from .mcp_client import MCPClient, MCPError
+    from .mcp_client import MCPError, drop_session, get_session
 
     server_id = str(params.get("server_id") or "").strip()
     tool_name = str(params.get("tool") or "").strip()
@@ -456,13 +456,22 @@ async def _mcp(db, params: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("Ce serveur MCP est désactivé.")
     args = json.loads(row["args_json"] or "[]")
 
+    # `reset=true` : on ferme la session courante (navigateur, etc.) avant de
+    # rejouer l'appel — utile pour repartir d'un état neuf de façon déterministe.
+    if params.get("reset"):
+        drop_session(server_id)
+
     def _call():
-        with MCPClient(row["command"], args) as client:
-            return client.call_tool(tool_name, params.get("arguments") or {})
+        # Session PERSISTANTE : le même processus MCP — donc le même état (page
+        # ouverte, session navigateur) — est réutilisé d'un appel à l'autre.
+        client = get_session(server_id, row["command"], args)
+        return client.call_tool(tool_name, params.get("arguments") or {})
 
     try:
         result = await asyncio.to_thread(_call)
     except MCPError as error:
+        # Session cassée : on la jette pour qu'un appel suivant reparte propre.
+        drop_session(server_id)
         raise ToolError(str(error)) from error
     return {"server_id": server_id, "tool": tool_name, "result": result}
 

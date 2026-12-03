@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 from typing import Any
 
 
@@ -23,6 +24,7 @@ class MCPClient:
         self.args = args or []
         self._proc: subprocess.Popen | None = None
         self._next_id = 0
+        self._lock = threading.Lock()
 
     def __enter__(self) -> "MCPClient":
         self.start()
@@ -72,18 +74,21 @@ class MCPClient:
             raise MCPError("Réponse MCP illisible.") from error
 
     def _request(self, method: str, params: dict[str, Any]) -> Any:
-        self._next_id += 1
-        rid = self._next_id
-        self._write({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-        while True:
-            message = self._read()
-            if message.get("id") != rid:
-                continue
-            if "error" in message:
-                detail = message["error"]
-                text = detail.get("message") if isinstance(detail, dict) else str(detail)
-                raise MCPError(str(text or "Erreur MCP."))
-            return message.get("result")
+        # Un verrou par session : deux appels concurrents ne mélangent pas les
+        # réponses JSON-RPC d'un même processus.
+        with self._lock:
+            self._next_id += 1
+            rid = self._next_id
+            self._write({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+            while True:
+                message = self._read()
+                if message.get("id") != rid:
+                    continue
+                if "error" in message:
+                    detail = message["error"]
+                    text = detail.get("message") if isinstance(detail, dict) else str(detail)
+                    raise MCPError(str(text or "Erreur MCP."))
+                return message.get("result")
 
     def list_tools(self) -> Any:
         return self._request("tools/list", {})
@@ -98,3 +103,47 @@ class MCPClient:
             except Exception:  # pragma: no cover - fermeture best effort
                 pass
             self._proc = None
+
+    def alive(self) -> bool:
+        """Vrai si le processus du serveur MCP tourne encore."""
+        return self._proc is not None and self._proc.poll() is None
+
+
+# --- Sessions persistantes ---------------------------------------------------
+# Un serveur MCP « stateful » (navigateur Playwright, par exemple) doit garder le
+# MÊME processus entre les appels : c'est lui qui porte l'état (page ouverte,
+# session, cookies). On conserve donc une session par serveur, réutilisée d'un
+# appel à l'autre, protégée par un verrou.
+_SESSIONS: dict[str, "MCPClient"] = {}
+_SESSIONS_LOCK = threading.Lock()
+
+
+def get_session(key: str, command: str, args: list[str] | None = None) -> "MCPClient":
+    """Rend la session persistante d'un serveur, ou en démarre une si besoin.
+
+    Si le processus est mort, une nouvelle session est créée automatiquement.
+    """
+    with _SESSIONS_LOCK:
+        client = _SESSIONS.get(key)
+        if client is not None and client.alive():
+            return client
+        client = MCPClient(command, args).start()
+        _SESSIONS[key] = client
+        return client
+
+
+def drop_session(key: str) -> None:
+    """Jette une session (processus cassé) : un prochain appel en recréera une."""
+    with _SESSIONS_LOCK:
+        client = _SESSIONS.pop(key, None)
+    if client is not None:
+        client.close()
+
+
+def close_all() -> None:
+    """Ferme toutes les sessions persistantes (arrêt propre de l'application)."""
+    with _SESSIONS_LOCK:
+        clients = list(_SESSIONS.values())
+        _SESSIONS.clear()
+    for client in clients:
+        client.close()

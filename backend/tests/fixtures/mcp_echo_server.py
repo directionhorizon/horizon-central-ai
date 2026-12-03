@@ -6,7 +6,12 @@ vérifier que le client MCP de HORIZON parle bien le protocole.
 from __future__ import annotations
 
 import json
+import os
 import sys
+
+#: État conservé dans le processus : sert à prouver qu'une session MCP est bien
+#: réutilisée d'un appel à l'autre (le compteur continue de croître).
+_STATE = {"counter": 0}
 
 
 def _send(payload: dict) -> None:
@@ -40,15 +45,27 @@ def main() -> None:
             _send({
                 "jsonrpc": "2.0",
                 "id": message["id"],
-                "result": {"tools": [{"name": "echo", "description": "renvoie le texte", "inputSchema": {"type": "object"}}]},
+                "result": {"tools": [
+                    {"name": "echo", "description": "renvoie le texte", "inputSchema": {"type": "object"}},
+                    {"name": "counter", "description": "compteur persistant", "inputSchema": {"type": "object"}},
+                    {"name": "pid", "description": "pid du processus", "inputSchema": {"type": "object"}},
+                ]},
             })
         elif method == "tools/call":
-            arguments = message.get("params", {}).get("arguments", {})
-            text = str(arguments.get("text", ""))
+            params = message.get("params", {})
+            arguments = params.get("arguments", {})
+            name = params.get("name")
+            if name == "counter":
+                _STATE["counter"] += 1
+                text = f"count:{_STATE['counter']}"
+            elif name == "pid":
+                text = f"pid:{os.getpid()}"
+            else:
+                text = "echo:" + str(arguments.get("text", ""))
             _send({
                 "jsonrpc": "2.0",
                 "id": message["id"],
-                "result": {"content": [{"type": "text", "text": "echo:" + text}]},
+                "result": {"content": [{"type": "text", "text": text}]},
             })
         elif "id" in message:
             _send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": "methode inconnue"}})

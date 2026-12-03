@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from horizon import llm as llm_adapter
 from horizon import mayela_feed
+from horizon import mcp_client
 from horizon import payment_providers
 from horizon import reconcile_worker
 from horizon import scheduler
@@ -98,6 +99,9 @@ async def lifespan(_: FastAPI):
                 await task
             except asyncio.CancelledError:
                 pass
+        # Fermeture propre des sessions MCP persistantes (navigateur, etc.) :
+        # aucun processus externe ne doit survivre à l'arrêt de l'application.
+        mcp_client.close_all()
 
 
 app = FastAPI(title="HORIZON CENTRAL AI — Core API", version="0.4.0", lifespan=lifespan)

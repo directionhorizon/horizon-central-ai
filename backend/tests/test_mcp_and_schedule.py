@@ -29,6 +29,39 @@ def test_mcp_appelle_un_outil_dun_serveur(client):
     assert "echo:bonjour" in json.dumps(response.json()["result"])
 
 
+def test_mcp_session_persistante_entre_appels(client):
+    """Le MÊME processus MCP est réutilisé : l'état (compteur) est conservé.
+
+    C'est la propriété qui rend possible un agent navigateur (Playwright) : la
+    page ouverte et la session restent vivantes d'un appel à l'autre.
+    """
+    import json as _json
+
+    created = client.post(
+        "/api/v1/mcp/servers",
+        json={"name": "echo-state", "command": sys.executable, "args": [str(SERVER)]},
+    )
+    assert created.status_code == 201, created.text
+    server_id = created.json()["id"]
+
+    def run(tool: str, extra: dict | None = None) -> str:
+        payload = {"server_id": server_id, "tool": tool, "arguments": {}}
+        payload.update(extra or {})
+        response = client.post("/api/v1/tools/tool-mcp/run", json={"params": payload})
+        assert response.status_code == 200, response.text
+        return _json.dumps(response.json()["result"])
+
+    # Deux appels de suite : le compteur continue de croître => session conservée.
+    assert "count:1" in run("counter")
+    assert "count:2" in run("counter")
+
+    # Deux appels renvoient le MÊME processus (même PID).
+    assert run("pid") == run("pid")
+
+    # `reset` ferme la session : le compteur repart de zéro (nouveau processus).
+    assert "count:1" in run("counter", {"reset": True})
+
+
 def test_mcp_serveur_inconnu_refuse(client):
     response = client.post(
         "/api/v1/tools/tool-mcp/run",
