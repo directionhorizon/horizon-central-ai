@@ -47,3 +47,18 @@ def client(horizon_app):
     # lorsqu'aucune authentification n'est configurée.
     with TestClient(horizon_app.app, base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def _isolation_client_llm():
+    """Le client HTTP partagé du LLM ne doit jamais fuiter d'un test à l'autre.
+
+    En production il est réutilisé (connexions/TLS mutualisées → latence réduite) ;
+    en test, chaque cas repart d'un client neuf, sinon le transport simulé d'un
+    test précédent resterait branché.
+    """
+    from horizon import llm
+
+    llm._CLIENT = None
+    yield
+    llm._CLIENT = None

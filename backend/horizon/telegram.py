@@ -107,18 +107,38 @@ async def webhook_info() -> dict[str, Any]:
     return (response.json() or {}).get("result") or {}
 
 
-async def ai_reply(db: Any, text: str) -> str:
+async def send_typing(chat_id: Any) -> None:
+    """Indique « en train d'écrire » : réduit la latence PERÇUE. Jamais bloquant."""
+    try:
+        await _post("sendChatAction", {"chat_id": chat_id, "action": "typing"})
+    except TelegramError:
+        pass
+
+
+async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:
     """Réponse de l'assistant HORIZON, avec accès aux **données réelles** (outils).
 
     L'assistant peut consulter HORIZON (projets, missions, mémoire, connecteurs,
     fichiers, web) avant de répondre, via la boucle d'outils du moteur natif.
+
+    **Continuité** : si `chat_id` est fourni, la conversation est enregistrée dans
+    la session `telegram:<chat_id>` et les échanges précédents sont rejoués — le
+    fil n'est donc jamais coupé (même historique que l'app web).
     """
-    from . import native_engine
+    from . import conversation, native_engine
 
     if not text.strip():
         return HELP_TEXT
+    sid = conversation.session_id("telegram", chat_id) if chat_id is not None else None
+    history: list[dict[str, Any]] = []
+    if sid:
+        conversation.ensure_session(db, sid, f"Telegram {chat_id}")
+        history = conversation.history(db, sid)
+    question = text[: conversation.MAX_MESSAGE_CHARS]
+    if sid:
+        conversation.append(db, sid, "user", question)
     try:
-        result = await native_engine.run_assistant(db, text[:4000])
+        result = await native_engine.run_assistant(db, question, history=history)
     except native_engine.NativeEngineError as error:
         return f"⚠️ Assistant indisponible : {error}"
     output = str(result.get("output") or "").strip()
@@ -128,4 +148,8 @@ async def ai_reply(db: Any, text: str) -> str:
     used = [str(item.get("tool_id")) for item in tools if item.get("ok")]
     if used:
         output += "\n\n🔎 Données consultées : " + ", ".join(used)
+    if sid:
+        if len(output) > conversation.MAX_MESSAGE_CHARS:
+            output = output[: conversation.MAX_MESSAGE_CHARS]
+        conversation.append(db, sid, "assistant", output)
     return output

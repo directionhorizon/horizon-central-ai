@@ -341,6 +341,7 @@ async def run_mission(
     extra_frame: str = "",
     user_prompt: str | None = None,
     temperature: float = 0.2,
+    history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Exécute une mission via l'agent coordinateur (ou un agent désigné).
 
@@ -372,15 +373,22 @@ async def run_mission(
     system_prompt = _build_system_prompt(
         agent, skills, _tool_block(available, max_calls), frame
     )
-    messages: list[dict[str, str]] = [
-        {"role": "system", "content": system_prompt},
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    # Continuité : les échanges PRÉCÉDENTS sont rejoués avant le message courant,
+    # donc le fil n'est jamais coupé (chat web comme Telegram).
+    for item in history or []:
+        role = str(item.get("role") or "")
+        content = str(item.get("content") or "")
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content})
+    messages.append(
         {
             "role": "user",
             # Mode conversationnel : on transmet le message TEL QUEL (sans le cadre
             # « mission » qui rend la réponse artificielle).
             "content": user_prompt if user_prompt is not None else _build_prompt(agent, mission, step),
-        },
-    ]
+        }
+    )
 
     native = _native_tools(available) if max_calls else []
     usages: list[dict[str, Any]] = []
@@ -474,8 +482,16 @@ ASSISTANT_SYSTEM_ID = "system-horizon-assistant"
 #: `self_knowledge.PERSONA` (partagée avec le chat web) — pas de duplication.
 
 
-async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
+async def run_assistant(
+    db: sqlite3.Connection,
+    text: str,
+    *,
+    history: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     """Répond à un message en s'appuyant sur les données réelles de HORIZON.
+
+    `history` = les échanges précédents (voir `conversation.history`) : ils sont
+    rejoués avant le message courant, donc **le fil n'est jamais coupé**.
 
     Réutilise la boucle d'outils de `run_mission` : l'agent du système
     « HORIZON ASSISTANT » peut **consulter** les données (projets, missions,
@@ -498,4 +514,5 @@ async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
         extra_frame=frame,
         user_prompt=text,
         temperature=self_knowledge.CONVERSATIONAL_TEMPERATURE,
+        history=history,
     )

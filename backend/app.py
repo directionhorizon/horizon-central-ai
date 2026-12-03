@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from horizon import conversation
 from horizon import llm as llm_adapter
 from horizon import mayela_feed
 from horizon import mcp_client
@@ -103,6 +104,8 @@ async def lifespan(_: FastAPI):
         # Fermeture propre des sessions MCP persistantes (navigateur, etc.) :
         # aucun processus externe ne doit survivre à l'arrêt de l'application.
         mcp_client.close_all()
+        # Client HTTP partagé du LLM : connexions/TLS réutilisées → réponses plus rapides.
+        await llm_adapter.close_clients()
 
 
 app = FastAPI(title="HORIZON CENTRAL AI — Core API", version="0.4.0", lifespan=lifespan)
@@ -319,21 +322,18 @@ async def add_message(session_id: str, payload: MessageCreate):
         }
 
     with connect() as db:
-        history = db.execute(
-            "SELECT role, content FROM messages WHERE session_id=? ORDER BY created_at, id",
-            (session_id,),
-        ).fetchall()
+        # Continuité (source unique partagée avec Telegram) : historique DÉTAILLÉ mais
+        # borné — le fil n'est jamais coupé, et le prompt reste court (réponses rapides).
+        history = conversation.history(db, session_id)
         # Personnalité + connaissance de soi : l'agent conversationnel comprend HORIZON
         # (vision, systèmes, capacités, agents) et répond naturellement — quel que soit le LLM.
         context_message = {"role": "system", "content": self_knowledge.system_prompt(db)}
-    conversation = [context_message] + [
-        {"role": row["role"], "content": row["content"]} for row in history
-    ]
+    chat_messages = [context_message] + history
 
     try:
         result = await llm_adapter.chat(
             provider,
-            conversation,
+            chat_messages,
             model=model,
             temperature=self_knowledge.CONVERSATIONAL_TEMPERATURE,
         )

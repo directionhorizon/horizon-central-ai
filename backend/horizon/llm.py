@@ -22,6 +22,30 @@ import httpx
 #: Certains modèles « raisonnants » (Gemini flash latest) dépassent 60 s sur le
 #: premier appel. On laisse une marge confortable sans bloquer indéfiniment.
 DEFAULT_TIMEOUT_S = 120.0
+
+#: Client HTTP **partagé** : réutilise les connexions et la session TLS entre les
+#: appels (moins de poignées de main réseau → réponses plus rapides). Créé à la
+#: première demande, fermé proprement à l'arrêt (`close_clients`).
+_CLIENT: "httpx.AsyncClient | None" = None
+
+
+def _client() -> httpx.AsyncClient:
+    """Renvoie le client HTTP partagé (créé à la demande, jamais laissé fermé)."""
+    global _CLIENT
+    if _CLIENT is None or _CLIENT.is_closed:
+        _CLIENT = httpx.AsyncClient(
+            timeout=DEFAULT_TIMEOUT_S,
+            limits=httpx.Limits(max_connections=24, max_keepalive_connections=12),
+        )
+    return _CLIENT
+
+
+async def close_clients() -> None:
+    """Ferme le client partagé (arrêt propre de l'application)."""
+    global _CLIENT
+    if _CLIENT is not None and not _CLIENT.is_closed:
+        await _CLIENT.aclose()
+    _CLIENT = None
 PROBE_TIMEOUT_S = 10.0
 
 
@@ -201,31 +225,34 @@ async def chat(
 
     response = None
     try:
-        async with httpx.AsyncClient(timeout=timeout_s) as client:
-            for candidate in candidates:
-                body = {
-                    "model": candidate,
-                    "messages": messages,
-                    "temperature": temperature,
-                    "stream": False,
-                }
-                if tools:
-                    body["tools"] = tools
-                    body["tool_choice"] = "auto"
-                # 429/503 = surcharge passagère du fournisseur : on réessaie.
-                for attempt in range(3):
-                    response = await client.post(
-                        f"{config.base_url}/chat/completions",
-                        headers=_headers(config),
-                        json=body,
-                    )
-                    if response.status_code not in (429, 503):
-                        break
-                    if attempt < 2:
-                        await asyncio.sleep(2 * (attempt + 1))
-                if response.status_code != 404:
-                    chosen_model = candidate
+        # Client partagé : connexions et session TLS réutilisées d'un appel à
+        # l'autre → moins de latence (pas de poignée de main à chaque message).
+        client = _client()
+        for candidate in candidates:
+            body = {
+                "model": candidate,
+                "messages": messages,
+                "temperature": temperature,
+                "stream": False,
+            }
+            if tools:
+                body["tools"] = tools
+                body["tool_choice"] = "auto"
+            # 429/503 = surcharge passagère du fournisseur : on réessaie.
+            for attempt in range(3):
+                response = await client.post(
+                    f"{config.base_url}/chat/completions",
+                    headers=_headers(config),
+                    json=body,
+                    timeout=timeout_s,
+                )
+                if response.status_code not in (429, 503):
                     break
+                if attempt < 2:
+                    await asyncio.sleep(2 * (attempt + 1))
+            if response.status_code != 404:
+                chosen_model = candidate
+                break
     except httpx.TimeoutException as error:
         raise LLMError(f"Délai dépassé après {timeout_s:.0f} s.") from error
     except httpx.HTTPError as error:

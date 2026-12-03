@@ -50,8 +50,10 @@ async def _process(update: dict[str, Any]) -> None:
     if command in ("/start", "/help"):
         reply = telegram.HELP_TEXT
     else:
+        # Latence perçue : on prévient immédiatement que l'assistant réfléchit.
+        await telegram.send_typing(chat_id)
         with connect() as db:
-            reply = await telegram.ai_reply(db, text)
+            reply = await telegram.ai_reply(db, text, chat_id=chat_id)
     try:
         await telegram.send_message(chat_id, reply)
     except telegram.TelegramError:
