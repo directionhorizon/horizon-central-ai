@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import random
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,25 +28,34 @@ DEFAULT_TIMEOUT_S = 120.0
 #: appels (moins de poignées de main réseau → réponses plus rapides). Créé à la
 #: première demande, fermé proprement à l'arrêt (`close_clients`).
 _CLIENT: "httpx.AsyncClient | None" = None
+#: Boucle d'événements sur laquelle le client a été créé (un client httpx ne peut
+#: pas être partagé entre deux boucles : on le recrée si la boucle change).
+_CLIENT_LOOP: Any = None
 
 
 def _client() -> httpx.AsyncClient:
-    """Renvoie le client HTTP partagé (créé à la demande, jamais laissé fermé)."""
-    global _CLIENT
-    if _CLIENT is None or _CLIENT.is_closed:
+    """Renvoie le client HTTP partagé (recréé si la boucle d'événements a changé)."""
+    global _CLIENT, _CLIENT_LOOP
+    try:
+        loop: Any = asyncio.get_running_loop()
+    except RuntimeError:  # hors boucle (script, test synchrone)
+        loop = None
+    if _CLIENT is None or _CLIENT.is_closed or _CLIENT_LOOP is not loop:
         _CLIENT = httpx.AsyncClient(
             timeout=DEFAULT_TIMEOUT_S,
             limits=httpx.Limits(max_connections=24, max_keepalive_connections=12),
         )
+        _CLIENT_LOOP = loop
     return _CLIENT
 
 
 async def close_clients() -> None:
     """Ferme le client partagé (arrêt propre de l'application)."""
-    global _CLIENT
+    global _CLIENT, _CLIENT_LOOP
     if _CLIENT is not None and not _CLIENT.is_closed:
         await _CLIENT.aclose()
     _CLIENT = None
+    _CLIENT_LOOP = None
 PROBE_TIMEOUT_S = 10.0
 
 
@@ -249,7 +259,10 @@ async def chat(
                 if response.status_code not in (429, 503):
                     break
                 if attempt < 2:
-                    await asyncio.sleep(2 * (attempt + 1))
+                    # Recul COURT et aléatoire : une surcharge passagère ne doit pas
+                    # ajouter plusieurs secondes d'attente à la réponse. Trois essais
+                    # courts suffisent ; au-delà, l'échec est remonté honnêtement.
+                    await asyncio.sleep(min(0.4 * (2 ** attempt), 1.0) + random.random() * 0.3)
             if response.status_code != 404:
                 chosen_model = candidate
                 break
