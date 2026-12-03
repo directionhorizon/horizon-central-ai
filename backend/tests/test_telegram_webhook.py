@@ -237,6 +237,76 @@ def test_tool_horizon_accepte_les_synonymes(client):
         assert response.status_code == 200, (action, response.text)
 
 
+def test_assistant_peut_creer_projet_et_mission(client):
+    """Depuis la conversation, on peut DÉCLENCHER : créer un projet puis une mission."""
+    projet = client.post(
+        "/api/v1/tools/tool-project-create/run",
+        json={"params": {"name": "Test déclenchement", "description": "créé par la conversation"}},
+    )
+    assert projet.status_code == 200, projet.text
+    pid = projet.json()["result"]["project"]["id"]
+    assert pid
+
+    mission = client.post(
+        "/api/v1/tools/tool-mission-create/run",
+        json={"params": {"title": "Mission test", "project_id": pid, "description": "depuis le chat"}},
+    )
+    assert mission.status_code == 200, mission.text
+    assert mission.json()["result"]["mission"]["project_id"] == pid
+    mid = mission.json()["result"]["mission"]["id"]
+
+    listing = client.post("/api/v1/tools/tool-mission-list/run", json={"params": {}})
+    assert listing.status_code == 200
+    assert any(item["id"] == mid for item in listing.json()["result"]["items"])
+
+
+def test_assistant_peut_lancer_une_mission(client, monkeypatch):
+    """`tool-mission-run` exécute RÉELLEMENT la mission (moteur natif) et la trace."""
+    from horizon import llm, native_engine
+
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
+        return {"content": "Travail exécuté.", "tool_calls": [], "model": "m",
+                "provider_id": "p", "provider_name": "P", "usage": {}}
+
+    monkeypatch.setattr(llm, "chat", _chat)
+    monkeypatch.setattr(
+        native_engine, "choose_provider",
+        lambda db: {"id": "p", "name": "P", "base_url": "http://x", "default_model": "m"},
+    )
+    created = client.post(
+        "/api/v1/tools/tool-mission-create/run", json={"params": {"title": "À lancer"}}
+    ).json()["result"]["mission"]
+
+    run = client.post(
+        "/api/v1/tools/tool-mission-run/run", json={"params": {"mission_id": created["id"]}}
+    )
+    assert run.status_code == 200, run.text
+    result = run.json()["result"]
+    assert result["output"] == "Travail exécuté."
+    assert result["run_id"]
+
+    # Traçabilité : la mission ET son étape passent à « completed ».
+    detail = client.get(f"/api/v1/missions/{created['id']}").json()
+    assert detail["status"] == "completed"
+    assert detail["steps"] and detail["steps"][0]["status"] == "completed"
+
+
+def test_assistant_a_les_mains_de_declenchement(client):
+    """Les mains de déclenchement (projets, missions) sont attribuées à l'assistant."""
+    ids = [
+        tool["id"]
+        for tool in client.get("/api/v1/agents/agent-horizon-assistant/tools").json()["items"]
+    ]
+    for tool_id in (
+        "tool-project-create",
+        "tool-project-list",
+        "tool-mission-create",
+        "tool-mission-list",
+        "tool-mission-run",
+    ):
+        assert tool_id in ids, tool_id
+
+
 # --- Intégrité du registre : pas de doublons de connecteurs ------------------
 
 

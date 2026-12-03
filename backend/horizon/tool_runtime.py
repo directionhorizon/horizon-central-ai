@@ -441,6 +441,183 @@ async def _delegate(db, params: dict[str, Any]) -> dict[str, Any]:
     return {"agent": result["agent_name"], "output": result["output"], "run_id": result["run_id"]}
 
 
+def _limit_of(params: dict[str, Any], default: int = 20) -> int:
+    """Borne de lecture, toujours valide (1..100)."""
+    try:
+        return max(1, min(int(params.get("limit") or default), 100))
+    except (TypeError, ValueError):
+        return default
+
+
+#: Projet utilisé quand une mission est créée sans rattachement explicite.
+DEFAULT_PROJECT_NAME = "Général"
+
+
+@handler("tool-project-create")
+async def _project_create(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Crée un **projet réel** dans HORIZON (déclenché depuis la conversation)."""
+    from .repositories import projects as projects_repo
+
+    name = str(params.get("name") or params.get("title") or "").strip()
+    if not name:
+        raise ToolError("Nom du projet requis.")
+    description = str(params.get("description") or "").strip()
+    status = (str(params.get("status") or "active").strip() or "active")[:40]
+    project = projects_repo.create_project(db, name[:160], description[:4000], status)
+    return {"created": True, "project": project}
+
+
+@handler("tool-project-list")
+async def _project_list(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Liste les projets réels de HORIZON."""
+    from .repositories import projects as projects_repo
+
+    status = str(params.get("status") or "").strip() or None
+    items = projects_repo.list_projects(db, status)
+    return {"count": len(items), "items": items[: _limit_of(params)]}
+
+
+@handler("tool-mission-create")
+async def _mission_create(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Crée une **mission réelle**, rattachée à un projet.
+
+    Une mission appartient toujours à un projet (contrainte de la base). Si aucun
+    `project_id` n'est fourni, on utilise — ou on crée — le projet « Général » :
+    c'est explicite et renvoyé dans le résultat, jamais silencieux.
+    """
+    from .repositories import missions as missions_repo
+    from .repositories import projects as projects_repo
+
+    title = str(params.get("title") or params.get("name") or "").strip()
+    if not title:
+        raise ToolError("Titre de mission requis.")
+    project_id = str(params.get("project_id") or "").strip()
+    created_project = None
+    if not project_id:
+        existing = next(
+            (
+                item
+                for item in projects_repo.list_projects(db)
+                if str(item.get("name") or "").strip().lower() == DEFAULT_PROJECT_NAME.lower()
+            ),
+            None,
+        )
+        if existing is not None:
+            project_id = str(existing["id"])
+        else:
+            created_project = projects_repo.create_project(
+                db,
+                DEFAULT_PROJECT_NAME,
+                "Projet par défaut des missions créées depuis la conversation.",
+                "active",
+            )
+            project_id = str(created_project["id"])
+    elif projects_repo.get_project(db, project_id) is None:
+        raise ToolError(f"Projet « {project_id} » introuvable.")
+
+    mission = missions_repo.create_mission(
+        db,
+        {
+            "project_id": project_id,
+            "title": title[:200],
+            "description": str(params.get("description") or "").strip()[:4000],
+            "status": (str(params.get("status") or "draft").strip() or "draft")[:40],
+            "priority": (str(params.get("priority") or "normal").strip() or "normal")[:20],
+            "orchestrator_id": str(params.get("system_id") or "").strip() or None,
+        },
+    )
+    result: dict[str, Any] = {"created": True, "mission": mission, "project_id": project_id}
+    if created_project is not None:
+        result["project_created"] = created_project
+    return result
+
+
+@handler("tool-mission-list")
+async def _mission_list(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Liste les missions réelles et leur avancement."""
+    from .repositories import missions as missions_repo
+
+    items = missions_repo.list_missions(
+        db,
+        project_id=str(params.get("project_id") or "").strip() or None,
+        status=str(params.get("status") or "").strip() or None,
+    )
+    limit = _limit_of(params)
+    return {"count": len(items), "items": items[:limit]}
+
+
+@handler("tool-mission-run")
+async def _mission_run(db, params: dict[str, Any]) -> dict[str, Any]:
+    """**Exécute réellement** une mission avec le moteur natif HORIZON.
+
+    L'exécution est tracée dans les étapes de la mission (qui, quand, résultat).
+    Aucun contenu n'est inventé : la sortie est celle de l'agent qui a travaillé.
+    """
+    from . import native_engine
+    from .repositories import missions as missions_repo
+    from .repositories import orchestrators as orchestrators_repo
+
+    mission_id = str(params.get("mission_id") or "").strip()
+    if not mission_id:
+        raise ToolError("Identifiant de mission requis (mission_id).")
+    mission = missions_repo.get_mission(db, mission_id)
+    if mission is None:
+        raise ToolError("Mission introuvable.")
+
+    system_id = (
+        str(params.get("system_id") or "").strip()
+        or str(mission.get("orchestrator_id") or "").strip()
+        or "system-horizon-assistant"
+    )
+    system = orchestrators_repo.get_orchestrator(db, system_id)
+    if system is None:
+        raise ToolError(f"Système d'orchestration « {system_id} » introuvable.")
+
+    step_title = str(
+        params.get("step_title") or "Exécution demandée depuis la conversation"
+    ).strip()
+    missions_repo.add_step(
+        db, mission_id, {"title": step_title[:200], "assigned_orchestrator_id": system_id}
+    )
+    steps = (missions_repo.get_mission(db, mission_id) or {}).get("steps") or []
+    step_id = str(steps[-1]["id"]) if steps else ""
+    missions_repo.update_mission(db, mission_id, {"status": "running"})
+    if step_id:
+        missions_repo.update_step(db, mission_id, step_id, {"status": "running"})
+
+    try:
+        result = await native_engine.run_mission(
+            db, system, mission, agent_id=str(params.get("agent_id") or "").strip() or None
+        )
+    except Exception as error:  # noqa: BLE001 — on trace l'échec, jamais de faux succès
+        message = str(error)[:800]
+        if step_id:
+            missions_repo.update_step(
+                db, mission_id, step_id, {"status": "failed", "error": message}
+            )
+        missions_repo.update_mission(db, mission_id, {"status": "failed"})
+        raise ToolError(f"Exécution impossible : {message}") from error
+
+    if step_id:
+        missions_repo.update_step(db, mission_id, step_id, {"status": "completed"})
+    missions_repo.update_mission(db, mission_id, {"status": "completed"})
+    operations.log(
+        db, actor="agent", action="mission.run", target_type="mission", target_id=mission_id,
+        result="success",
+        detail=(
+            f"Système {system_id} · agent {result.get('agent_name')} · "
+            f"run {result.get('run_id')}"
+        ),
+    )
+    return {
+        "mission_id": mission_id,
+        "system": system_id,
+        "agent": result.get("agent_name"),
+        "run_id": result.get("run_id"),
+        "output": str(result.get("output") or "")[:4000],
+    }
+
+
 @handler("tool-mcp")
 async def _mcp(db, params: dict[str, Any]) -> dict[str, Any]:
     from .mcp_client import MCPError, drop_session, get_session

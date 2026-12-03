@@ -6,5 +6,10 @@
   {"id": "tool-horizon", "family": "meta", "name": "HORIZON (données internes)", "description": "Lire l'état réel de HORIZON : projets, missions, mémoire, connecteurs.", "risk": "low", "channel": "native", "status": "planned"},
   {"id": "tool-schedule", "family": "meta", "name": "Planification temporelle", "description": "Programmer une tâche à une date et une heure.", "risk": "low", "channel": "native", "status": "planned"},
   {"id": "tool-mcp", "family": "meta", "name": "Connecteur MCP", "description": "Utiliser un outil exposé par un serveur MCP.", "risk": "medium", "channel": "mcp", "status": "planned"},
+  {"id": "tool-project-create", "family": "meta", "name": "Créer un projet", "description": "Crée un projet réel dans HORIZON (nom, description).", "risk": "low", "channel": "native", "status": "planned"},
+  {"id": "tool-project-list", "family": "meta", "name": "Lister les projets", "description": "Liste les projets de HORIZON et leur état.", "risk": "low", "channel": "native", "status": "planned"},
+  {"id": "tool-mission-create", "family": "meta", "name": "Créer une mission", "description": "Crée une mission, rattachable à un projet.", "risk": "low", "channel": "native", "status": "planned"},
+  {"id": "tool-mission-list", "family": "meta", "name": "Lister les missions", "description": "Liste les missions et leur avancement.", "risk": "low", "channel": "native", "status": "planned"},
+  {"id": "tool-mission-run", "family": "meta", "name": "Exécuter une mission", "description": "Lance réellement une mission avec le moteur natif HORIZON et en trace le résultat.", "risk": "medium", "channel": "native", "status": "planned"},
   {"id": "tool-payment", "family": "meta", "name": "Paiement", "description": "Effectuer un paiement (validation humaine obligatoire).", "risk": "high", "channel": "connector", "status": "planned"}
 ]
