@@ -481,17 +481,26 @@ ASSISTANT_SYSTEM_ID = "system-horizon-assistant"
 #: La personnalité conversationnelle est définie UNE SEULE FOIS dans
 #: `self_knowledge.PERSONA` (partagée avec le chat web) — pas de duplication.
 
+#: En-tête du bloc de mémoire longue (résumé des échanges hors fenêtre).
+_MEMORY_HEADER = (
+    "Mémoire longue de cette conversation (résumé des échanges ANTÉRIEURS — fie-t'y et "
+    "ne dis JAMAIS que tu ne te souviens pas de ce qui précède) :\n"
+)
+
 
 async def run_assistant(
     db: sqlite3.Connection,
     text: str,
     *,
     history: list[dict[str, str]] | None = None,
+    memory: str = "",
 ) -> dict[str, Any]:
     """Répond à un message en s'appuyant sur les données réelles de HORIZON.
 
     `history` = les échanges précédents (voir `conversation.history`) : ils sont
     rejoués avant le message courant, donc **le fil n'est jamais coupé**.
+    `memory` = résumé durable des échanges **hors fenêtre** (mémoire longue) :
+    ainsi, même une très longue conversation reste mémorisée.
 
     Réutilise la boucle d'outils de `run_mission` : l'agent du système
     « HORIZON ASSISTANT » peut **consulter** les données (projets, missions,
@@ -507,6 +516,8 @@ async def run_assistant(
     from . import self_knowledge
 
     frame = self_knowledge.PERSONA + "\n" + self_knowledge.context(db)
+    if memory.strip():
+        frame = _MEMORY_HEADER + memory.strip() + "\n\n" + frame
     return await run_mission(
         db,
         system,
@@ -516,3 +527,42 @@ async def run_assistant(
         temperature=self_knowledge.CONVERSATIONAL_TEMPERATURE,
         history=history,
     )
+
+
+async def summarize(
+    db: sqlite3.Connection,
+    *,
+    previous: str,
+    messages: list[dict[str, str]],
+) -> str:
+    """Condense d'anciens échanges en un résumé FACTUEL (mémoire longue).
+
+    Aucune invention : le modèle ne reçoit que la conversation elle-même et doit
+    s'y tenir. Renvoie le résumé cumulatif (chaîne, éventuellement vide).
+    """
+    provider = choose_provider(db)
+    if provider is None:
+        raise NativeEngineError("Aucun modèle disponible pour la synthèse.")
+    transcript = "\n".join(
+        f"{item.get('role')} : {item.get('content')}"
+        for item in messages
+        if item.get("content")
+    )[-12000:]
+    instruction = (
+        "Tu tiens la mémoire longue d'une conversation. Voici le résumé existant, puis "
+        "de NOUVEAUX échanges. Produis un résumé CUMULATIF en français (200 mots maximum) : "
+        "qui est l'utilisateur, ses projets, ses préférences, les décisions prises et les "
+        "faits utiles à retenir. N'invente rien ; n'ajoute aucune information absente des "
+        "échanges.\n\n"
+        f"Résumé existant :\n{previous.strip() or '(aucun)'}\n\n"
+        f"Nouveaux échanges :\n{transcript}"
+    )
+    result = await llm.chat(
+        provider,
+        [
+            {"role": "system", "content": "Tu synthétises une conversation sans rien inventer."},
+            {"role": "user", "content": instruction},
+        ],
+        temperature=0.2,
+    )
+    return str(result.get("content") or "").strip()

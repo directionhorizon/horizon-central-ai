@@ -16,7 +16,7 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
-from .. import telegram
+from .. import conversation, telegram
 from ..auth import require_admin
 from ..db import connect
 from ..repositories import operations
@@ -47,7 +47,8 @@ async def _process(update: dict[str, Any]) -> None:
     if not telegram.is_allowed_chat(chat_id):
         return
     command = text.split()[0].split("@")[0].lower()
-    if command in ("/start", "/help"):
+    is_command = command in ("/start", "/help")
+    if is_command:
         reply = telegram.HELP_TEXT
     else:
         # Latence perçue : on prévient immédiatement que l'assistant réfléchit.
@@ -59,6 +60,16 @@ async def _process(update: dict[str, Any]) -> None:
     except telegram.TelegramError:
         # Envoi « best effort » : un échec ne doit pas déclencher de renvoi en boucle.
         pass
+    if not is_command:
+        # Mémoire longue : APRÈS l'envoi (aucune latence ajoutée pour l'utilisateur),
+        # on condense les échanges sortis de la fenêtre en un résumé durable.
+        try:
+            with connect() as db:
+                await conversation.maybe_summarize(
+                    db, conversation.session_id("telegram", chat_id)
+                )
+        except Exception:  # noqa: BLE001 — jamais bloquant pour la réponse
+            pass
 
 
 @router.post("/webhook")

@@ -191,3 +191,66 @@ def test_chat_web_utilise_l_historique_partage():
     src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
     assert "conversation.history(db, session_id)" in src
 
+
+# --- Mémoire longue : résumé cumulatif ---------------------------------------
+
+
+def test_memoire_longue_resume_les_echanges_hors_fenetre(client, monkeypatch):
+    """Au-delà de la fenêtre, les échanges sont condensés — rien n'est oublié."""
+    monkeypatch.setattr(conversation, "MAX_MESSAGES", 4)
+    monkeypatch.setattr(conversation, "SUMMARY_TRIGGER_MESSAGES", 2)
+    sid = f"test:{uuid.uuid4()}"
+    with connect() as db:
+        for index in range(6):
+            conversation.append(db, sid, "user", f"question {index}")
+            conversation.append(db, sid, "assistant", f"reponse {index}")
+        assert conversation.summary(db, sid) == ""
+        assert len(conversation.foldable(db, sid)) == 8   # 12 messages - fenêtre de 4
+
+        async def _fake_summarize(db_arg, *, previous, messages):
+            return "L'utilisateur s'appelle Ali et travaille sur la pharmacie NGOYO."
+
+        monkeypatch.setattr(native_engine, "summarize", _fake_summarize)
+        produced = asyncio.run(conversation.maybe_summarize(db, sid))
+
+        assert produced and "Ali" in produced
+        assert "NGOYO" in conversation.summary(db, sid)
+        # La fenêtre reste bornée (réponses rapides) et le résumé couvre l'ancien.
+        assert len(conversation.history(db, sid)) <= 4
+        # Plus rien à condenser : tout l'ancien est dans le résumé.
+        assert conversation.foldable(db, sid) == []
+        assert conversation.unsummarized(db, sid) == []
+
+
+def test_pas_de_resume_quand_la_conversation_est_courte(client):
+    sid = f"test:{uuid.uuid4()}"
+    with connect() as db:
+        conversation.append(db, sid, "user", "bonjour")
+        conversation.append(db, sid, "assistant", "salut")
+        assert conversation.foldable(db, sid) == []
+        assert asyncio.run(conversation.maybe_summarize(db, sid)) is None
+
+
+def test_run_assistant_inclut_la_memoire_longue(client, monkeypatch):
+    """Le résumé durable est bien transmis au modèle (jamais « je ne me souviens pas »)."""
+    seen: list[list[dict]] = []
+    monkeypatch.setattr(llm, "chat", _fake_model(seen))
+    _provider(monkeypatch)
+    with connect() as db:
+        asyncio.run(
+            native_engine.run_assistant(
+                db,
+                "Quel est mon projet ?",
+                history=[],
+                memory="L'utilisateur travaille sur la pharmacie NGOYO.",
+            )
+        )
+    prompt = seen[0][0]["content"]
+    assert "Mémoire longue" in prompt
+    assert "pharmacie NGOYO" in prompt
+
+
+def test_app_web_transmet_la_memoire_longue():
+    src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "conversation.summary(db, session_id)" in src
+

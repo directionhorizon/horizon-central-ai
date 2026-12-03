@@ -137,8 +137,11 @@ async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:
     question = text[: conversation.MAX_MESSAGE_CHARS]
     if sid:
         conversation.append(db, sid, "user", question)
+    memory = conversation.summary(db, sid) if sid else ""
     try:
-        result = await native_engine.run_assistant(db, question, history=history)
+        result = await native_engine.run_assistant(
+            db, question, history=history, memory=memory
+        )
     except native_engine.NativeEngineError as error:
         return f"⚠️ Assistant indisponible : {error}"
     output = str(result.get("output") or "").strip()

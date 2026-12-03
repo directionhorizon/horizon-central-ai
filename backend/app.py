@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -302,7 +302,7 @@ def read_session(session_id: str):
 
 
 @app.post("/api/v1/sessions/{session_id}/messages", status_code=202)
-async def add_message(session_id: str, payload: MessageCreate):
+async def add_message(session_id: str, payload: MessageCreate, background: BackgroundTasks):
     stamp, mid = now(), str(uuid.uuid4())
     with connect() as db:
         exists = db.execute("SELECT id FROM sessions WHERE id=?", (session_id,)).fetchone()
@@ -325,9 +325,20 @@ async def add_message(session_id: str, payload: MessageCreate):
         # Continuité (source unique partagée avec Telegram) : historique DÉTAILLÉ mais
         # borné — le fil n'est jamais coupé, et le prompt reste court (réponses rapides).
         history = conversation.history(db, session_id)
+        # Mémoire longue : résumé durable des échanges sortis de la fenêtre.
+        memory = conversation.summary(db, session_id)
         # Personnalité + connaissance de soi : l'agent conversationnel comprend HORIZON
         # (vision, systèmes, capacités, agents) et répond naturellement — quel que soit le LLM.
-        context_message = {"role": "system", "content": self_knowledge.system_prompt(db)}
+        system_text = self_knowledge.system_prompt(db)
+        if memory:
+            system_text = (
+                "Mémoire longue de cette conversation (résumé des échanges ANTÉRIEURS — "
+                "fie-t'y et ne dis JAMAIS que tu ne te souviens pas de ce qui précède) :\n"
+                + memory
+                + "\n\n"
+                + system_text
+            )
+        context_message = {"role": "system", "content": system_text}
     chat_messages = [context_message] + history
 
     try:
@@ -362,6 +373,8 @@ async def add_message(session_id: str, payload: MessageCreate):
             target_id=session_id, result="success",
             detail=f"Réponse générée par {result.get('provider_id')} ({result.get('model')}).",
         )
+    # Mémoire longue : condensation APRÈS la réponse (aucune latence ajoutée).
+    background.add_task(_summarize_session, session_id)
     return {
         "session_id": session_id,
         "message": {"id": aid, "role": "assistant", "content": result["content"], "created_at": astamp},
@@ -369,6 +382,18 @@ async def add_message(session_id: str, payload: MessageCreate):
         "citations": [],
         "warnings": [],
     }
+
+
+async def _summarize_session(session_id: str) -> None:
+    """Condense en tâche de fond les échanges sortis de la fenêtre (mémoire longue).
+
+    Jamais bloquant : un échec de synthèse ne doit pas remonter à l'utilisateur.
+    """
+    try:
+        with connect() as db:
+            await conversation.maybe_summarize(db, session_id)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @app.post("/api/v1/sessions/{session_id}/reset")
