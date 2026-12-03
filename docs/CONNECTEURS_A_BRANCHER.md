@@ -67,6 +67,61 @@ autorisation couvre toutes les capacités ci-dessus.
 Note : `drive.file` = accès **uniquement** aux fichiers créés/ouverts par HORIZON
 (moindre privilège, le plus sûr). `HORIZON_GOOGLE_REDIRECT_URI` ne change pas.
 
+## 3bis. GitHub — **déjà livré** (2 mains, rien à coder de plus)
+
+Deux mains sont attribuées à l'assistant conversationnel — donc utilisables **dans
+l'application web ET sur Telegram** :
+
+| Main | Permissions | Risque |
+|---|---|---|
+| `tool-github` | lecture : `repos`, `repo`, `issues`, `pulls`, `commits`, `branches`, `file`, `search`, `runs`, `me` | low |
+| `tool-github-write` | action : `issue`, `comment`, `pr`, `file` | medium |
+
+**Ce qu'il reste à faire (une seule fois, ~5 min) :**
+
+**1. Créer le jeton** — le plus simple, le jeton *classique* :
+`https://github.com/settings/tokens/new` → cocher **`repo`** et **`workflow`** →
+`Generate token` → copier `ghp_…`.
+
+*(Variante *fine-grained* : `https://github.com/settings/personal-access-tokens/new` —
+libellés FR : **Sommaire** = Contents, **Problèmes** = Issues, **Demandes d'extraction**
+= Pull requests, **Actions** = Actions. À régler en `Read and write` sauf **Actions** en
+`Read-only`.)*
+
+**2. Déposer les secrets** —
+`https://github.com/directionhorizon/horizon-central-ai/settings/secrets/actions`
+
+| Secret (nom exact) | Valeur |
+|---|---|
+| `HORIZON_GITHUB_TOKEN` | le jeton (`ghp_…` ou `github_pat_…`) |
+| `HORIZON_GITHUB_REPO` | `directionhorizon/horizon-central-ai` |
+
+**3. Redéployer** —
+`https://github.com/directionhorizon/horizon-central-ai/actions/workflows/deploy-app.yml`
+→ `Run workflow`.
+
+Sans jeton, la main échoue **explicitement** (« Aucun jeton GitHub configuré
+(HORIZON_GITHUB_TOKEN)… ») : jamais de faux résultat.
+
+## 3ter. Les bouches autorisées — **en base, jamais figées dans le code**
+
+Les voies par lesquelles l'administrateur commande HORIZON sont décrites dans la table
+`channels` (source de vérité) : **`app`** (application web) et **`telegram`** (bot).
+
+| Action | Chemin exact |
+|---|---|
+| Lister les bouches | `GET /api/v1/channels` |
+| Voir une bouche | `GET /api/v1/channels/telegram` |
+| Régler à chaud (état, accès) | `PATCH /api/v1/channels/telegram` |
+| Depuis la conversation | main `tool-channels` (`list`, `get`, `update`) |
+
+États possibles : `active`, `paused`, `disabled`.
+
+L'environnement (`HORIZON_TELEGRAM_CHAT_ID`) ne sert plus que d'**amorçage** et de
+repli ; les réglages faits en base ne sont **jamais écrasés** par un redéploiement.
+Ajouter une bouche future (WhatsApp, Slack…) = une ligne en base, aucun code à toucher.
+
+
 ## 4. Les 20 connecteurs — qui fait quoi
 
 `<redirection>` = `https://horizon.mayela-crm.com/api/v1/integrations/oauth/<fournisseur>/callback`
@@ -102,7 +157,7 @@ Note : `drive.file` = accès **uniquement** aux fichiers créés/ouverts par HOR
 |---|---|---|---|---|
 | 15 | Slack | app OAuth | api.slack.com/apps | `HORIZON_SLACK_CLIENT_ID` · `_CLIENT_SECRET` |
 | 16 | Notion | intégration interne (token) ou OAuth | notion.so/my-integrations | `HORIZON_NOTION_TOKEN` |
-| 17 | GitHub | *jeton personnel* (PAT) — le dépôt est déjà le vôtre | github.com/settings/tokens | `HORIZON_GITHUB_TOKEN` |
+| 17 | GitHub | ✅ **livré** — voir **§3bis** (jeton personnel) | github.com/settings/tokens | `HORIZON_GITHUB_TOKEN` · `HORIZON_GITHUB_REPO` |
 | 18 | Airtable | clé API + `base id` | airtable.com/create/tokens | `HORIZON_AIRTABLE_API_KEY` · `_BASE_ID` |
 | 19 | Telegram Bot | **token de bot** (outil déjà `ready`) | @BotFather | `HORIZON_TELEGRAM_BOT_TOKEN` |
 | 20 | Pexels (ou Unsplash) | clé API | pexels.com/api | `HORIZON_PEXELS_API_KEY` |
