@@ -54,12 +54,13 @@ def test_system_prompt_commence_par_la_personnalite(client):
 
 
 def test_personnalite_partagee_par_les_deux_canaux():
-    """Le chat web ET l'assistant Telegram utilisent la MÊME personnalité (source unique)."""
+    """Le chat web ET l'assistant Telegram utilisent le MÊME moteur et la MÊME personnalité."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     app_src = (root / "app.py").read_text(encoding="utf-8")
     engine_src = (root / "horizon" / "native_engine.py").read_text(encoding="utf-8")
-    assert "self_knowledge.system_prompt(db)" in app_src
+    # Moteur unifié : le chat web passe par l'assistant (avec outils), comme Telegram.
+    assert "native_engine.run_assistant(" in app_src
     assert "self_knowledge.PERSONA" in engine_src
     assert "HORIZON CENTRAL AI" in self_knowledge.PERSONA

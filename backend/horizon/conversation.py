@@ -11,6 +11,7 @@ indéfiniment — ce qui garde les réponses rapides.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import uuid
 from typing import Any
@@ -30,6 +31,44 @@ SUMMARY_TRIGGER_MESSAGES = 40
 
 #: Rôles acceptés par la table `messages`.
 _ROLES = ("user", "assistant", "system")
+
+#: Conversation PARTAGÉE par tous les canaux (mémoire unique app + Telegram).
+#: Mettre `HORIZON_SHARED_SESSION_ID` à vide pour désactiver le partage.
+SHARED_SESSION_ENV = "HORIZON_SHARED_SESSION_ID"
+DEFAULT_SHARED_SESSION = "main"
+SHARED_SESSION_TITLE = "Conversation partagée (app + Telegram)"
+
+
+def shared_session_id() -> str:
+    """Identifiant de la conversation partagée ('' = pas de partage)."""
+    raw = os.getenv(SHARED_SESSION_ENV)
+    return DEFAULT_SHARED_SESSION if raw is None else raw.strip()
+
+
+def record(db: sqlite3.Connection, sid: str, role: str, content: str) -> None:
+    """Enregistre un échange dans la session du canal **et** dans la conversation partagée.
+
+    C'est ce qui rend la mémoire **synchrone** : ce qui est dit sur Telegram est
+    aussitôt connu du chat web — et inversement. Peu importe la plateforme, on
+    commande le même HORIZON.
+    """
+    append(db, sid, role, content)
+    shared = shared_session_id()
+    if shared and shared != sid:
+        ensure_session(db, shared, SHARED_SESSION_TITLE)
+        append(db, shared, role, content)
+
+
+def shared_history(db: sqlite3.Connection, **kwargs: Any) -> list[dict[str, str]]:
+    """Historique de la conversation partagée (tous canaux confondus)."""
+    shared = shared_session_id()
+    return history(db, shared, **kwargs) if shared else []
+
+
+def shared_memory(db: sqlite3.Connection) -> str:
+    """Mémoire longue (résumé durable) de la conversation partagée."""
+    shared = shared_session_id()
+    return summary(db, shared) if shared else ""
 
 
 def session_id(channel: str, key: Any) -> str:

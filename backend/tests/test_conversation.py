@@ -189,7 +189,8 @@ def test_telegram_annonce_qu_il_ecrit(client, monkeypatch):
 
 def test_chat_web_utilise_l_historique_partage():
     src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-    assert "conversation.history(db, session_id)" in src
+    assert "conversation.shared_history(db)" in src
+    assert "native_engine.run_assistant(" in src
 
 
 # --- Mémoire longue : résumé cumulatif ---------------------------------------
@@ -252,7 +253,60 @@ def test_run_assistant_inclut_la_memoire_longue(client, monkeypatch):
 
 def test_app_web_transmet_la_memoire_longue():
     src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-    assert "conversation.summary(db, session_id)" in src
+    assert "conversation.shared_memory(db)" in src
+
+
+# --- Mémoire PARTAGÉE entre les canaux --------------------------------------
+
+
+def test_memoire_partagee_entre_app_et_telegram(client, monkeypatch):
+    """Ce qui est dit dans l'app web est connu de Telegram — et inversement."""
+    monkeypatch.setattr(telegram.httpx, "AsyncClient", _FakeClient)
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.delenv("HORIZON_TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
+    monkeypatch.delenv("HORIZON_SHARED_SESSION_ID", raising=False)
+    seen: list[list[dict]] = []
+    monkeypatch.setattr(llm, "chat", _fake_model(seen))
+    _provider(monkeypatch)
+
+    # 1) Un échange « côté app web » (session du canal web).
+    web_sid = f"test:{uuid.uuid4()}"
+    with connect() as db:
+        conversation.record(db, web_sid, "user", "Je m'appelle Ali, projet NGOYO")
+        conversation.record(db, web_sid, "assistant", "C'est noté")
+
+    # 2) On interroge Telegram : il doit VOIR l'échange web.
+    client.post(
+        "/api/v1/telegram/webhook",
+        json={"update_id": 42, "message": {"chat": {"id": 999}, "text": "Quel est mon projet ?"}},
+    )
+    prompt = [item["content"] for item in seen[0]]
+    assert "Je m'appelle Ali, projet NGOYO" in prompt
+    assert "C'est noté" in prompt
+
+
+def test_conversation_partagee_unique(client):
+    """Les deux canaux écrivent dans LA MÊME conversation partagée."""
+    assert conversation.shared_session_id() == conversation.DEFAULT_SHARED_SESSION
+    sid = f"test:{uuid.uuid4()}"
+    with connect() as db:
+        conversation.record(db, sid, "user", "message canal web")
+        shared = conversation.history(
+            db, conversation.shared_session_id(), max_chars=100000
+        )
+    assert any(item["content"] == "message canal web" for item in shared)
+
+
+def test_partage_desactivable(client, monkeypatch):
+    """`HORIZON_SHARED_SESSION_ID` vide : chaque canal reste isolé."""
+    monkeypatch.setenv("HORIZON_SHARED_SESSION_ID", "")
+    sid = f"test:{uuid.uuid4()}"
+    with connect() as db:
+        conversation.record(db, sid, "user", "isolé")
+        assert conversation.shared_history(db) == []
+        assert conversation.shared_memory(db) == ""
 
 
 # --- Rattrapage : import d'un export Telegram --------------------------------

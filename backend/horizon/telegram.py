@@ -130,14 +130,15 @@ async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:
     if not text.strip():
         return HELP_TEXT
     sid = conversation.session_id("telegram", chat_id) if chat_id is not None else None
-    history: list[dict[str, Any]] = []
-    if sid:
-        conversation.ensure_session(db, sid, f"Telegram {chat_id}")
-        history = conversation.history(db, sid)
+    # Historique + mémoire PARTAGÉS : une seule conversation, quel que soit le canal
+    # (l'app web et Telegram commandent le même HORIZON).
+    history = conversation.shared_history(db) if sid else []
+    memory = conversation.shared_memory(db) if sid else ""
     question = text[: conversation.MAX_MESSAGE_CHARS]
     if sid:
-        conversation.append(db, sid, "user", question)
-    memory = conversation.summary(db, sid) if sid else ""
+        conversation.ensure_session(db, sid, f"Telegram {chat_id}")
+        conversation.record(db, sid, "user", question)
+    memory = conversation.shared_memory(db) if sid else ""
     try:
         result = await native_engine.run_assistant(
             db, question, history=history, memory=memory
@@ -154,5 +155,5 @@ async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:
     if sid:
         if len(output) > conversation.MAX_MESSAGE_CHARS:
             output = output[: conversation.MAX_MESSAGE_CHARS]
-        conversation.append(db, sid, "assistant", output)
+        conversation.record(db, sid, "assistant", output)
     return output

@@ -20,10 +20,10 @@ from horizon import conversation
 from horizon import llm as llm_adapter
 from horizon import mayela_feed
 from horizon import mcp_client
+from horizon import native_engine
 from horizon import payment_providers
 from horizon import reconcile_worker
 from horizon import scheduler
-from horizon import self_knowledge
 from horizon import sync_worker
 from horizon import tool_runtime
 from horizon.auth import auth_enabled
@@ -303,16 +303,22 @@ def read_session(session_id: str):
 
 @app.post("/api/v1/sessions/{session_id}/messages", status_code=202)
 async def add_message(session_id: str, payload: MessageCreate, background: BackgroundTasks):
+    """Répond via le MÊME moteur que Telegram (agent HORIZON ASSISTANT, avec outils).
+
+    Un seul cerveau et une seule mémoire : historique et résumé durable proviennent de
+    la **conversation partagée** — peu importe la plateforme, on commande le même HORIZON.
+    """
     stamp, mid = now(), str(uuid.uuid4())
     with connect() as db:
         exists = db.execute("SELECT id FROM sessions WHERE id=?", (session_id,)).fetchone()
         if not exists:
             raise HTTPException(404, "Session introuvable.")
-        db.execute("INSERT INTO messages(id,session_id,role,content,created_at) VALUES(?,?, 'user', ?, ?)", (mid, session_id, payload.content, stamp))
-        db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (stamp, session_id))
-    # Aucun modèle vérifié : statut honnête conservé, aucune réponse inventée.
-    with connect() as db:
+        # Historique + mémoire lus AVANT d'enregistrer le message courant (sinon doublon).
+        history = conversation.shared_history(db)
+        memory = conversation.shared_memory(db)
         provider, model = llm_repo.resolve_for_use(db)
+        conversation.record(db, session_id, "user", payload.content)
+    # Aucun modèle vérifié : statut honnête conservé, aucune réponse inventée.
     if provider is None or not model:
         return {
             "session_id": session_id,
@@ -321,34 +327,12 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
             "warnings": ["Message enregistré. Aucun modèle IA vérifié n'est disponible : aucune réponse assistant n'a été générée."],
         }
 
-    with connect() as db:
-        # Continuité (source unique partagée avec Telegram) : historique DÉTAILLÉ mais
-        # borné — le fil n'est jamais coupé, et le prompt reste court (réponses rapides).
-        history = conversation.history(db, session_id)
-        # Mémoire longue : résumé durable des échanges sortis de la fenêtre.
-        memory = conversation.summary(db, session_id)
-        # Personnalité + connaissance de soi : l'agent conversationnel comprend HORIZON
-        # (vision, systèmes, capacités, agents) et répond naturellement — quel que soit le LLM.
-        system_text = self_knowledge.system_prompt(db)
-        if memory:
-            system_text = (
-                "Mémoire longue de cette conversation (résumé des échanges ANTÉRIEURS — "
-                "fie-t'y et ne dis JAMAIS que tu ne te souviens pas de ce qui précède) :\n"
-                + memory
-                + "\n\n"
-                + system_text
-            )
-        context_message = {"role": "system", "content": system_text}
-    chat_messages = [context_message] + history
-
     try:
-        result = await llm_adapter.chat(
-            provider,
-            chat_messages,
-            model=model,
-            temperature=self_knowledge.CONVERSATIONAL_TEMPERATURE,
-        )
-    except llm_adapter.LLMError as error:
+        with connect() as db:
+            result = await native_engine.run_assistant(
+                db, payload.content, history=history, memory=memory
+            )
+    except native_engine.NativeEngineError as error:
         with connect() as db:
             operations_repo.log(
                 db, actor="local-admin", action="message.llm", target_type="session",
@@ -361,24 +345,28 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
             "warnings": [f"Le fournisseur a échoué : {error}"],
         }
 
+    output = str(result.get("output") or "").strip()
+    runtime = result.get("runtime") or {}
     with connect() as db:
         aid, astamp = str(uuid.uuid4()), now()
-        db.execute(
-            "INSERT INTO messages(id,session_id,role,content,created_at) VALUES(?,?, 'assistant', ?, ?)",
-            (aid, session_id, result["content"], astamp),
-        )
-        db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (astamp, session_id))
+        conversation.record(db, session_id, "assistant", output)
         operations_repo.log(
             db, actor="local-admin", action="message.llm", target_type="session",
             target_id=session_id, result="success",
-            detail=f"Réponse générée par {result.get('provider_id')} ({result.get('model')}).",
+            detail=f"Réponse générée par {provider.get('id')} ({runtime.get('model') or model}).",
         )
     # Mémoire longue : condensation APRÈS la réponse (aucune latence ajoutée).
     background.add_task(_summarize_session, session_id)
     return {
         "session_id": session_id,
-        "message": {"id": aid, "role": "assistant", "content": result["content"], "created_at": astamp},
-        "execution": {"status": "completed", "provider_id": result.get("provider_id"), "model_id": result.get("model"), "fallback_used": False},
+        "message": {"id": aid, "role": "assistant", "content": output, "created_at": astamp},
+        "execution": {
+            "status": "completed",
+            "provider_id": provider.get("id"),
+            "model_id": runtime.get("model") or model,
+            "fallback_used": False,
+            "tools": runtime.get("tools") or [],
+        },
         "citations": [],
         "warnings": [],
     }
@@ -387,11 +375,15 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
 async def _summarize_session(session_id: str) -> None:
     """Condense en tâche de fond les échanges sortis de la fenêtre (mémoire longue).
 
-    Jamais bloquant : un échec de synthèse ne doit pas remonter à l'utilisateur.
+    Traite la session du canal ET la conversation partagée. Jamais bloquant :
+    un échec de synthèse ne doit pas remonter à l'utilisateur.
     """
     try:
         with connect() as db:
             await conversation.maybe_summarize(db, session_id)
+            shared = conversation.shared_session_id()
+            if shared and shared != session_id:
+                await conversation.maybe_summarize(db, shared)
     except Exception:  # noqa: BLE001
         pass
 
