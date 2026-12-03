@@ -52,6 +52,7 @@ def test_linkedin_provider_declare():
     assert cfg["authorize_url"] == "https://www.linkedin.com/oauth/v2/authorization"
     assert "r_organization_social" in cfg["scope"]
     assert "w_organization_social" in cfg["scope"]
+    assert "r_dma_admin_pages_content" in cfg["scope"]
     assert oauth.TOKEN_ENDPOINTS["linkedin"] == "https://www.linkedin.com/oauth/v2/accessToken"
 
 
@@ -61,7 +62,7 @@ def test_linkedin_authorize_url_scopes_en_pourcent_20(monkeypatch):
     url = oauth.build_authorize_url("linkedin", "state123")
     assert url.startswith("https://www.linkedin.com/oauth/v2/authorization?")
     # Les scopes LinkedIn doivent être séparés par %20 (et non +).
-    assert "scope=r_organization_social%20w_organization_social%20rw_organization_admin" in url
+    assert "scope=r_organization_social%20w_organization_social%20r_dma_admin_pages_content" in url
     assert "state=state123" in url
 
 

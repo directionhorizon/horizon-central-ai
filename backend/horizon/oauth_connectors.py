@@ -68,10 +68,12 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "client_id_env": "HORIZON_LINKEDIN_CLIENT_ID",
         "client_secret_env": "HORIZON_LINKEDIN_CLIENT_SECRET",
         "redirect_env": "HORIZON_LINKEDIN_REDIRECT_URI",
-        # Community Management API : lire (**r**) et publier (**w**) pour une page
-        # organisation, et gérer ses administrateurs (**rw_organization_admin**).
+        # API n°1 — Gestion de communauté : lire (**r**) et publier (**w**) pour la
+        # page organisation (publications, commentaires, statistiques).
+        # API n°2 — Portabilité des données des pages (**r_dma_admin_pages_content**) :
+        # export des données de la page après autorisation de l'admin (DMA).
         # Les scopes LinkedIn sont séparés par des ESPACES.
-        "scope": "r_organization_social w_organization_social rw_organization_admin",
+        "scope": "r_organization_social w_organization_social r_dma_admin_pages_content",
         "scope_env": "HORIZON_LINKEDIN_SCOPES",
     },
     "google": {
