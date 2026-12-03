@@ -193,3 +193,56 @@ async def maybe_summarize(db: sqlite3.Connection, sid: str) -> str | None:
         return None
     save_summary(db, sid, produced)
     return produced
+
+
+# --- Rattrapage : import d'un export Telegram --------------------------------
+
+
+def import_transcript(
+    db: sqlite3.Connection,
+    sid: str,
+    items: list[dict[str, Any]],
+    *,
+    title: str = "",
+) -> int:
+    """Importe des échanges passés dans la session. Renvoie le nombre ajouté."""
+    ensure_session(db, sid, title)
+    added = 0
+    for item in items or []:
+        role = str(item.get("role") or "").strip().lower()
+        content = str(item.get("content") or "").strip()
+        if role not in ("user", "assistant") or not content:
+            continue
+        append(db, sid, role, content)
+        added += 1
+    return added
+
+
+def from_telegram_export(payload: Any, *, bot_names: tuple[str, ...] = ()) -> list[dict[str, str]]:
+    """Convertit un export Telegram Desktop (`result.json`) en échanges user/assistant.
+
+    Le Bot API ne permet **pas** de relire l'historique : seule cette voie permet de
+    retrouver une conversation antérieure. Les messages du bot deviennent des
+    réponses, tous les autres des messages de l'utilisateur.
+    """
+    known_bots = {name.strip().lower() for name in bot_names if name and str(name).strip()}
+    items: list[dict[str, str]] = []
+    messages = payload.get("messages") if isinstance(payload, dict) else None
+    for entry in messages or []:
+        if not isinstance(entry, dict) or entry.get("type") not in (None, "message"):
+            continue
+        text = entry.get("text")
+        if isinstance(text, list):  # export « texte avec entités »
+            text = "".join(
+                part if isinstance(part, str) else str((part or {}).get("text") or "")
+                for part in text
+            )
+        text = str(text or "").strip()
+        if not text:
+            continue
+        author = str(entry.get("from") or "").strip().lower()
+        items.append({
+            "role": "assistant" if author and author in known_bots else "user",
+            "content": text,
+        })
+    return items

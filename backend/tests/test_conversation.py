@@ -254,3 +254,62 @@ def test_app_web_transmet_la_memoire_longue():
     src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
     assert "conversation.summary(db, session_id)" in src
 
+
+# --- Rattrapage : import d'un export Telegram --------------------------------
+
+
+def test_export_telegram_classe_les_roles(client):
+    """Un export Telegram est converti : messages du bot = réponses, le reste = utilisateur."""
+    payload = {
+        "name": "Ali",
+        "type": "personal_chat",
+        "messages": [
+            {"id": 1, "type": "message", "from": "Ali", "text": "Bonjour"},
+            {
+                "id": 2,
+                "type": "message",
+                "from": "HORIZON",
+                "text": [{"type": "plain", "text": "Salut Ali !"}],
+            },
+            {"id": 3, "type": "service", "from": "Ali", "text": "à ignorer"},
+            {"id": 4, "type": "message", "from": "Ali", "text": "   "},
+        ],
+    }
+    items = conversation.from_telegram_export(payload, bot_names=("HORIZON",))
+    assert items == [
+        {"role": "user", "content": "Bonjour"},
+        {"role": "assistant", "content": "Salut Ali !"},
+    ]
+
+
+def test_import_restaure_la_memoire(client):
+    """Après import, l'agent retrouve les échanges passés (fil non coupé)."""
+    sid = f"test:{uuid.uuid4()}"
+    items = [
+        {"role": "user", "content": "Je m'appelle Ali"},
+        {"role": "assistant", "content": "Enchanté Ali"},
+    ]
+    with connect() as db:
+        assert conversation.import_transcript(db, sid, items, title="import") == 2
+        assert conversation.history(db, sid) == items
+
+
+def test_endpoint_import_telegram_alimente_la_memoire(client):
+    """L'endpoint d'import accepte un export Telegram et alimente la mémoire."""
+    payload = {
+        "messages": [
+            {"type": "message", "from": "Ali", "text": "Je bosse sur la pharmacie NGOYO"},
+            {"type": "message", "from": "HORIZON", "text": "C'est noté !"},
+        ]
+    }
+    response = client.post("/api/v1/telegram/history/import", json=payload)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["imported"] == 2
+    assert body["session"].startswith("telegram:")
+
+
+def test_endpoint_import_refuse_un_format_invalide(client):
+    response = client.post("/api/v1/telegram/history/import", json={"inconnu": 1})
+    assert response.status_code == 400
+

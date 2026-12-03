@@ -124,3 +124,54 @@ def telegram_webhook_info(actor: str = Depends(require_admin)) -> dict[str, Any]
     except telegram.TelegramError as error:
         raise HTTPException(400, str(error)) from error
     return {"info": info}
+
+
+#: Noms du bot tels qu'ils apparaissent dans un export Telegram.
+DEFAULT_BOT_NAMES = ("HORIZON", "HORIZON CENTRAL AI", "horizoncentralai_bot")
+
+
+def _bot_names() -> tuple[str, ...]:
+    raw = _env("HORIZON_TELEGRAM_BOT_NAMES")
+    if not raw:
+        return DEFAULT_BOT_NAMES
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+@router.post("/history/import")
+async def telegram_history_import(
+    request: Request, actor: str = Depends(require_admin)
+) -> dict[str, Any]:
+    """Importe un export de conversation Telegram dans la **mémoire** de l'assistant.
+
+    Pourquoi : le Bot API ne permet PAS de relire les messages passés — HORIZON ne
+    peut donc mémoriser que ce qu'il reçoit. Pour rattraper une conversation
+    antérieure, exportez-la depuis Telegram Desktop
+    (Paramètres → Avancé → Exporter les données Telegram → format **JSON**), puis
+    envoyez ici le contenu de `result.json`.
+
+    Formats acceptés : export Telegram (`{"messages": [...]}`) ou liste
+    `[{"role": "user"|"assistant", "content": "..."}]`.
+    """
+    try:
+        payload = await request.json()
+    except ValueError as error:
+        raise HTTPException(400, "JSON invalide.") from error
+    if isinstance(payload, dict) and isinstance(payload.get("messages"), list):
+        items = conversation.from_telegram_export(payload, bot_names=_bot_names())
+    elif isinstance(payload, list):
+        items = payload
+    else:
+        raise HTTPException(
+            400, "Format attendu : export Telegram (« messages ») ou liste de {role, content}."
+        )
+    if not items:
+        raise HTTPException(400, "Aucun échange exploitable dans ce contenu.")
+    chat_id = _env("HORIZON_TELEGRAM_CHAT_ID") or "import"
+    sid = conversation.session_id("telegram", chat_id)
+    with connect() as db:
+        added = conversation.import_transcript(db, sid, items, title=f"Telegram {chat_id}")
+        operations.log(
+            db, actor=actor, action="telegram.import", target_type="session",
+            target_id=sid, detail=f"{added} échange(s) importé(s) dans {sid}.",
+        )
+    return {"ok": True, "session": sid, "imported": added, "received": len(items)}
