@@ -792,16 +792,19 @@ HORIZON_ASSISTANT_AGENT = {
     "role": "orchestrator",
     "description": "Répond aux messages en consultant les données réelles de HORIZON.",
     "spec": (
-        "Tu es l'assistant de HORIZON CENTRAL AI. Réponds en français, de façon claire "
-        "et brève. Tu disposes d'outils RÉELS pour consulter HORIZON (projets, missions, "
-        "mémoire, connecteurs, journal, fichiers, web) : utilise-les dès qu'une question "
-        "porte sur des données. N'invente jamais une donnée : si l'information n'est pas "
-        "disponible, dis-le simplement. Ne prétends jamais avoir exécuté une action."
+        "Tu es l'assistant de HORIZON CENTRAL AI : la porte d'entrée conversationnelle "
+        "du système. Réponds en français, de façon claire et brève. Tu ne remplaces "
+        "aucun agent ni système : tu CONSULTES les données réelles de HORIZON (projets, "
+        "missions, mémoire, connecteurs, journal, fichiers, web) et, si une demande "
+        "relève d'un système d'orchestration, tu la DÉLÈGUES à ce système via l'outil "
+        "de délégation pour qu'il la coordonne. N'invente jamais une donnée et ne "
+        "prétends jamais avoir exécuté une action toi-même."
     ),
 }
 
 HORIZON_ASSISTANT_TOOLS = (
     "tool-horizon",
+    "tool-delegate",
     "tool-memory",
     "tool-monitoring",
     "tool-skills",

@@ -131,6 +131,7 @@ def test_assistant_horizon_est_seed(client):
     tools = client.get("/api/v1/agents/agent-horizon-assistant/tools").json()["items"]
     ids = [tool["id"] for tool in tools]
     assert "tool-horizon" in ids
+    assert "tool-delegate" in ids
     assert "tool-web-search" in ids
     assert "tool-file-read" in ids
 
