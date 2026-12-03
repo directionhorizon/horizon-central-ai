@@ -207,3 +207,23 @@ def test_callback_refuse_state_inconnu(client, monkeypatch):
         params={"code": "abc", "state": "etat-invente"},
     )
     assert response.status_code == 400
+
+
+def test_start_avec_redirect_redirige_directement(client, monkeypatch):
+    """`?redirect=1` permet d'ouvrir un simple LIEN de reconnexion.
+
+    Utile quand le jeton d'un compte a expiré : on ne cherche plus un bouton dans
+    l'interface, on ouvre l'URL et l'autorisation redémarre.
+    """
+    _configure_google(monkeypatch)
+    response = client.get(
+        "/api/v1/integrations/oauth/google/start",
+        params={"redirect": "1"},
+        follow_redirects=False,
+    )
+    assert response.status_code in (302, 307), response.text
+    location = response.headers["location"]
+    assert "accounts.google.com" in location
+    assert "client_id=gid" in location
+    assert "response_type=code" in location
+

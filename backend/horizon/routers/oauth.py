@@ -14,7 +14,7 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import oauth_connectors as oauth
 from ..auth import require_admin
@@ -45,9 +45,15 @@ def oauth_providers() -> dict[str, Any]:
 def oauth_start(
     provider: str,
     name: str = Query(default=""),
+    redirect: bool = Query(default=False),
     actor: str = Depends(require_admin),
-) -> dict[str, Any]:
-    """Renvoie l'URL d'autorisation à ouvrir dans le navigateur."""
+) -> Any:
+    """Renvoie l'URL d'autorisation, ou y redirige directement si `redirect=1`.
+
+    `?redirect=1` permet d'ouvrir un simple lien de reconnexion
+    (ex. `/api/v1/integrations/oauth/google/start?redirect=1`) sans passer par
+    l'interface : indispensable pour RE-autoriser un compte dont le jeton a expiré.
+    """
     _purge_states()
     state = oauth.new_state()
     try:
@@ -55,6 +61,8 @@ def oauth_start(
     except oauth.OAuthError as exc:
         raise HTTPException(400, str(exc)) from exc
     _STATES[state] = {"provider": provider, "name": name, "created": time.time()}
+    if redirect:
+        return RedirectResponse(url, status_code=307)
     return {"provider": provider, "authorize_url": url, "state": state}
 
 

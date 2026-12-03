@@ -599,6 +599,12 @@ export function Integrations() {
         <section className="space-y-2">
           {items.map((integration) => {
             const result = tests[integration.id];
+            /* Fournisseur OAuth de la fiche (ex. « google ») : permet de RE-autoriser
+               directement depuis la fiche, sans chercher la section OAuth plus haut. */
+            const oauthProvider =
+              typeof (integration.config as Record<string, unknown> | undefined)?.provider === 'string'
+                ? ((integration.config as Record<string, unknown>).provider as string)
+                : '';
             return (
               <article key={integration.id} className="hz-card p-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -630,6 +636,24 @@ export function Integrations() {
                   >
                     {busy === integration.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Tester
                   </button>
+                  {oauthProvider && (
+                    <button
+                      type="button"
+                      className="hz-btn hz-btn--primary"
+                      disabled={oauthBusy === oauthProvider}
+                      onClick={() => void connectOauth(oauthProvider)}
+                      title="Relancer l’autorisation OAuth (renouvelle le jeton)"
+                    >
+                      {oauthBusy === oauthProvider ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <ExternalLink size={12} />
+                      )}{' '}
+                      {integration.status === 'expired' || integration.status === 'error'
+                        ? 'Réautoriser'
+                        : 'Reconnecter'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="hz-btn hz-btn--ghost"
