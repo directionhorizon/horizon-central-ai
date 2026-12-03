@@ -70,10 +70,12 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "redirect_env": "HORIZON_LINKEDIN_REDIRECT_URI",
         # API n°1 — Gestion de communauté : lire (**r**) et publier (**w**) pour la
         # page organisation (publications, commentaires, statistiques).
-        # API n°2 — Portabilité des données des pages (**r_dma_admin_pages_content**) :
-        # export des données de la page après autorisation de l'admin (DMA).
+        # API n°2 — Portabilité des pages (**r_dma_admin_pages_content**) : à AJOUTER
+        # via HORIZON_LINKEDIN_SCOPES **quand LinkedIn l'aura approuvée**. Tant qu'un
+        # scope n'est pas approuvé, LinkedIn refuse TOUTE l'autorisation
+        # (invalid_scope_error) : on ne demande donc que le produit validé.
         # Les scopes LinkedIn sont séparés par des ESPACES.
-        "scope": "r_organization_social w_organization_social r_dma_admin_pages_content",
+        "scope": "r_organization_social w_organization_social",
         "scope_env": "HORIZON_LINKEDIN_SCOPES",
     },
     "google": {
