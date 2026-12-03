@@ -291,6 +291,37 @@ def test_assistant_peut_lancer_une_mission(client, monkeypatch):
     assert detail["steps"] and detail["steps"][0]["status"] == "completed"
 
 
+def test_schemas_declarent_les_parametres_attendus():
+    """Les mains clés déclarent leurs paramètres réels (sinon le modèle les devine)."""
+    from horizon import native_engine
+
+    tools = [{"id": "tool-project-create"}, {"id": "tool-mission-run"}]
+    schema = {
+        item["function"]["name"]: item["function"]["parameters"]
+        for item in native_engine._native_tools(tools)
+    }
+    assert "name" in schema["tool-project-create"]["properties"]
+    assert schema["tool-project-create"]["required"] == ["name"]
+    assert "mission_id" in schema["tool-mission-run"]["properties"]
+    assert schema["tool-mission-run"]["required"] == ["mission_id"]
+
+
+def test_mains_tolerant_le_vocabulaire_du_modele(client):
+    """`nom` / `titre` / `projet_id` sont acceptés comme `name` / `title` / `project_id`."""
+    projet = client.post(
+        "/api/v1/tools/tool-project-create/run", json={"params": {"nom": "Projet variante"}}
+    )
+    assert projet.status_code == 200, projet.text
+    pid = projet.json()["result"]["project"]["id"]
+
+    mission = client.post(
+        "/api/v1/tools/tool-mission-create/run",
+        json={"params": {"titre": "Mission variante", "projet_id": pid}},
+    )
+    assert mission.status_code == 200, mission.text
+    assert mission.json()["result"]["mission"]["title"] == "Mission variante"
+
+
 def test_assistant_a_les_mains_de_declenchement(client):
     """Les mains de déclenchement (projets, missions) sont attribuées à l'assistant."""
     ids = [

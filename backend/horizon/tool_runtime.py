@@ -453,16 +453,33 @@ def _limit_of(params: dict[str, Any], default: int = 20) -> int:
 DEFAULT_PROJECT_NAME = "Général"
 
 
+def _pick(params: dict[str, Any], *names: str, default: str = "") -> str:
+    """Première valeur non vide parmi plusieurs noms de paramètre possibles.
+
+    Les modèles proposent volontiers `nom` au lieu de `name`, `titre` au lieu de
+    `title`, `projet_id` au lieu de `project_id`… On accepte ces variantes pour que
+    la main **réponde** au lieu d'échouer sur une différence de vocabulaire.
+    """
+    for name in names:
+        value = params.get(name)
+        if value is None:
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return default
+
+
 @handler("tool-project-create")
 async def _project_create(db, params: dict[str, Any]) -> dict[str, Any]:
     """Crée un **projet réel** dans HORIZON (déclenché depuis la conversation)."""
     from .repositories import projects as projects_repo
 
-    name = str(params.get("name") or params.get("title") or "").strip()
+    name = _pick(params, "name", "nom", "title", "titre", "project_name", "projet")
     if not name:
         raise ToolError("Nom du projet requis.")
-    description = str(params.get("description") or "").strip()
-    status = (str(params.get("status") or "active").strip() or "active")[:40]
+    description = _pick(params, "description", "desc", "details")
+    status = _pick(params, "status", "etat", "state", default="active")[:40] or "active"
     project = projects_repo.create_project(db, name[:160], description[:4000], status)
     return {"created": True, "project": project}
 
@@ -472,7 +489,7 @@ async def _project_list(db, params: dict[str, Any]) -> dict[str, Any]:
     """Liste les projets réels de HORIZON."""
     from .repositories import projects as projects_repo
 
-    status = str(params.get("status") or "").strip() or None
+    status = _pick(params, "status", "etat", "state") or None
     items = projects_repo.list_projects(db, status)
     return {"count": len(items), "items": items[: _limit_of(params)]}
 
@@ -488,10 +505,10 @@ async def _mission_create(db, params: dict[str, Any]) -> dict[str, Any]:
     from .repositories import missions as missions_repo
     from .repositories import projects as projects_repo
 
-    title = str(params.get("title") or params.get("name") or "").strip()
+    title = _pick(params, "title", "titre", "name", "nom", "mission_title")
     if not title:
         raise ToolError("Titre de mission requis.")
-    project_id = str(params.get("project_id") or "").strip()
+    project_id = _pick(params, "project_id", "projet_id", "project", "projet")
     created_project = None
     if not project_id:
         existing = next(
@@ -557,7 +574,7 @@ async def _mission_run(db, params: dict[str, Any]) -> dict[str, Any]:
     from .repositories import missions as missions_repo
     from .repositories import orchestrators as orchestrators_repo
 
-    mission_id = str(params.get("mission_id") or "").strip()
+    mission_id = _pick(params, "mission_id", "mission", "id", "missionId", "tache_id")
     if not mission_id:
         raise ToolError("Identifiant de mission requis (mission_id).")
     mission = missions_repo.get_mission(db, mission_id)

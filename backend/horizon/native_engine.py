@@ -272,7 +272,7 @@ async def _execute_tool(
     }
 
 
-#: Schéma générique des paramètres d'une main (le handler valide le détail).
+#: Schéma générique des paramètres d'une main (repli quand aucune fiche précise n'existe).
 _TOOL_PARAMS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -283,8 +283,12 @@ _TOOL_PARAMS_SCHEMA: dict[str, Any] = {
         "query": {"type": "string"},
         "url": {"type": "string"},
         "path": {"type": "string"},
-        "organization": {"type": "string"},
-        "post_urn": {"type": "string"},
+        "name": {"type": "string"},
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "content": {"type": "string"},
+        "project_id": {"type": "string"},
+        "mission_id": {"type": "string"},
         "task": {"type": "string"},
         "system_id": {"type": "string"},
         "agent_id": {"type": "string"},
@@ -293,11 +297,96 @@ _TOOL_PARAMS_SCHEMA: dict[str, Any] = {
 }
 
 
+def _obj(properties: dict[str, Any], required: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Petit constructeur de schéma JSON (propriétés + champs obligatoires)."""
+    schema: dict[str, Any] = {"type": "object", "properties": properties}
+    if required:
+        schema["required"] = list(required)
+    return schema
+
+
+_S = {"type": "string"}
+_I = {"type": "integer"}
+
+#: Schémas PRÉCIS des mains les plus utilisées. Sans cela, le modèle devine les noms
+#: de paramètres (`nom` au lieu de `name`, `get_projects` au lieu de `projects`…) et
+#: l'appel échoue. Ce qui n'est pas listé ici retombe sur le schéma générique.
+_TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
+    # --- Projets & missions (déclenchement depuis la conversation) ---
+    "tool-project-create": _obj({"name": _S, "description": _S, "status": _S}, required=("name",)),
+    "tool-project-list": _obj({"status": _S, "limit": _I}),
+    "tool-mission-create": _obj(
+        {"title": _S, "description": _S, "project_id": _S, "priority": _S, "system_id": _S},
+        required=("title",),
+    ),
+    "tool-mission-list": _obj({"status": _S, "project_id": _S, "limit": _I}),
+    "tool-mission-run": _obj(
+        {"mission_id": _S, "system_id": _S, "agent_id": _S, "step_title": _S},
+        required=("mission_id",),
+    ),
+    # --- HORIZON & orchestration ---
+    "tool-horizon": _obj(
+        {
+            "action": {
+                "type": "string",
+                "enum": [
+                    "overview", "projects", "missions", "documents",
+                    "connectors", "orchestrators", "operations",
+                ],
+            },
+            "limit": _I,
+        }
+    ),
+    "tool-delegate": _obj(
+        {"system_id": _S, "task": _S, "title": _S, "agent_id": _S},
+        required=("system_id", "task"),
+    ),
+    "tool-plan": _obj({"task": _S, "text": _S, "request": _S, "title": _S}),
+    "tool-memory": _obj({"action": _S, "text": _S, "query": _S, "limit": _I}),
+    # --- Fichiers & web ---
+    "tool-file-read": _obj({"path": _S}, required=("path",)),
+    "tool-file-list": _obj({"path": _S, "limit": _I}),
+    "tool-file-write": _obj({"path": _S, "content": _S}, required=("path", "content")),
+    "tool-pdf-read": _obj({"path": _S}, required=("path",)),
+    "tool-web-search": _obj({"query": _S, "limit": _I}, required=("query",)),
+    "tool-web-extract": _obj({"url": _S}, required=("url",)),
+    # --- Google (déjà connecté en OAuth) ---
+    "tool-drive-list": _obj({"query": _S, "limit": _I}),
+    "tool-drive-read": _obj({"file_id": _S}, required=("file_id",)),
+    "tool-drive-upload": _obj({"name": _S, "content": _S, "path": _S, "mime_type": _S}),
+    "tool-sheets-read": _obj({"spreadsheet_id": _S, "range": _S}),
+    "tool-sheets-append": _obj(
+        {"spreadsheet_id": _S, "range": _S, "values": {"type": "array"}}
+    ),
+    "tool-calendar-list": _obj({"limit": _I}),
+    "tool-calendar-create": _obj(
+        {"title": _S, "start": _S, "end": _S, "description": _S}, required=("title",)
+    ),
+    "tool-email-send": _obj(
+        {"to": _S, "subject": _S, "body": _S, "account": _S}, required=("to",)
+    ),
+    "tool-youtube-list": _obj({"limit": _I}),
+    "tool-youtube-stats": _obj({"video_id": _S}),
+    # --- Diffusion & création ---
+    "tool-telegram-bot": _obj({"action": _S, "chat_id": _S, "text": _S}),
+    "tool-image-generate": _obj({"prompt": _S}, required=("prompt",)),
+    "tool-linkedin": _obj({"action": _S, "text": _S, "organization": _S, "post_urn": _S}),
+    "tool-facebook": _obj({"action": _S, "text": _S, "page_id": _S}),
+    "tool-instagram": _obj({"action": _S, "text": _S, "image_url": _S}),
+    "tool-tiktok": _obj({"action": _S, "text": _S}),
+    "tool-social-post": _obj({"text": _S, "platform": _S}),
+    "tool-schedule": _obj({"task": _S, "when": _S, "request": _S, "text": _S}),
+    "tool-notifications": _obj({"action": _S, "message": _S, "limit": _I}),
+}
+
+
 def _native_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Schéma OpenAI des mains, pour l'appel de fonction **NATIF** du modèle.
 
     Gemini (et d'autres) refusent une consigne d'outil écrite en texte : il faut
-    déclarer les fonctions nativement. Le nom de fonction est l'identifiant de la main.
+    déclarer les fonctions nativement. Le nom de fonction est l'identifiant de la main ;
+    les **paramètres attendus** sont déclarés précisément (sinon le modèle les devine
+    et l'appel échoue).
     """
     schema: list[dict[str, Any]] = []
     for tool in tools:
@@ -307,7 +396,7 @@ def _native_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "function": {
                     "name": tool["id"],
                     "description": str(tool.get("description") or tool.get("name") or "")[:200],
-                    "parameters": _TOOL_PARAMS_SCHEMA,
+                    "parameters": _TOOL_SCHEMAS.get(tool["id"], _TOOL_PARAMS_SCHEMA),
                 },
             }
         )
