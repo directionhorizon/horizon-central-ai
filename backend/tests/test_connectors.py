@@ -123,6 +123,72 @@ def test_telegram_envoi(client, monkeypatch):
     assert "api.telegram.org" in _FakeAsyncClient.last["url"]
 
 
+def test_telegram_me(client, monkeypatch):
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    _FakeAsyncClient.response = {"ok": True, "result": {"username": "horizoncentralai_bot"}}
+    monkeypatch.setattr(tool_runtime.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post("/api/v1/tools/tool-telegram-bot/run", json={"params": {"action": "me"}})
+    assert response.status_code == 200, response.text
+    assert response.json()["result"]["result"]["username"] == "horizoncentralai_bot"
+    assert _FakeAsyncClient.last["url"].endswith("/getMe")
+
+
+def test_telegram_photo(client, monkeypatch):
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    _FakeAsyncClient.response = {"ok": True}
+    monkeypatch.setattr(tool_runtime.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post(
+        "/api/v1/tools/tool-telegram-bot/run",
+        json={"params": {"action": "photo", "chat_id": "42", "url": "https://example.com/a.png", "caption": "c"}},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["result"]["sent"] is True
+    assert _FakeAsyncClient.last["url"].endswith("/sendPhoto")
+    assert _FakeAsyncClient.last["json"]["photo"] == "https://example.com/a.png"
+
+
+def test_telegram_document(client, monkeypatch):
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    _FakeAsyncClient.response = {"ok": True}
+    monkeypatch.setattr(tool_runtime.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post(
+        "/api/v1/tools/tool-telegram-bot/run",
+        json={"params": {"action": "document", "chat_id": "42", "url": "https://example.com/f.pdf"}},
+    )
+    assert response.status_code == 200, response.text
+    assert _FakeAsyncClient.last["url"].endswith("/sendDocument")
+
+
+def test_telegram_poll(client, monkeypatch):
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    _FakeAsyncClient.response = {"ok": True}
+    monkeypatch.setattr(tool_runtime.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post(
+        "/api/v1/tools/tool-telegram-bot/run",
+        json={"params": {"action": "poll", "chat_id": "42", "question": "Q ?", "options": ["Oui", "Non"]}},
+    )
+    assert response.status_code == 200, response.text
+    assert _FakeAsyncClient.last["url"].endswith("/sendPoll")
+    assert _FakeAsyncClient.last["json"]["options"] == ["Oui", "Non"]
+
+
+def test_telegram_poll_options_insuffisantes(client, monkeypatch):
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.setattr(tool_runtime.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post(
+        "/api/v1/tools/tool-telegram-bot/run",
+        json={"params": {"action": "poll", "chat_id": "42", "question": "Q ?", "options": ["Seul"]}},
+    )
+    assert response.status_code == 400
+
+
+def test_telegram_action_inconnue(client, monkeypatch):
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.setattr(tool_runtime.httpx, "AsyncClient", _FakeAsyncClient)
+    response = client.post("/api/v1/tools/tool-telegram-bot/run", json={"params": {"action": "xyz"}})
+    assert response.status_code == 400
+
+
 def test_image_generation(client, monkeypatch):
     monkeypatch.setenv("HORIZON_IMAGE_BASE_URL", "http://127.0.0.1:9000/v1")
     _FakeAsyncClient.response = {"data": [{"url": "http://img/1.png"}]}

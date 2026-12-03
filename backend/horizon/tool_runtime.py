@@ -745,21 +745,88 @@ async def _email_send(db, params: dict[str, Any]) -> dict[str, Any]:
 
 @handler("tool-telegram-bot")
 async def _telegram_bot(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Bot Telegram (API officielle) : envoyer, sonder, lire. Aucun faux résultat.
+
+    Actions :
+    - `send`     : message texte (défaut) — options `markdown`, `silent` ;
+    - `photo`    : image par URL (`url`) + `caption` ;
+    - `document` : fichier par URL (`url`) + `caption` ;
+    - `poll`     : sondage (`question`, `options` : au moins 2) ;
+    - `me`       : identité du bot (santé du jeton) ;
+    - `updates`  : derniers messages reçus (lecture).
+
+    Le jeton du bot est lu dans l'environnement : jamais saisi à la main, jamais
+    journalisé. Un refus de Telegram remonte tel quel.
+    """
     token = _credential(db, params.get("account"), "HORIZON_TELEGRAM_BOT_TOKEN", "bot Telegram")
+    action = str(params.get("action") or "send").strip().lower()
+    base = f"https://api.telegram.org/bot{token}"
     chat_id = str(params.get("chat_id") or _env("HORIZON_TELEGRAM_CHAT_ID") or "").strip()
-    text = str(params.get("text") or params.get("message") or "").strip()
-    if not chat_id:
-        raise ToolError("Destinataire requis (chat_id).")
-    if not text:
-        raise ToolError("Message requis.")
+
+    def _chat() -> str:
+        if not chat_id:
+            raise ToolError("Destinataire requis (chat_id ou HORIZON_TELEGRAM_CHAT_ID).")
+        return chat_id
+
     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        response = await client.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={"chat_id": chat_id, "text": text},
-        )
+        if action == "me":
+            response = await client.get(f"{base}/getMe")
+        elif action == "updates":
+            try:
+                limit = max(1, min(int(params.get("limit") or 20), 100))
+            except (TypeError, ValueError):
+                limit = 20
+            response = await client.get(f"{base}/getUpdates", params={"limit": limit})
+        elif action == "send":
+            text = str(params.get("text") or params.get("message") or "").strip()
+            if not text:
+                raise ToolError("Message requis (text).")
+            body: dict[str, Any] = {"chat_id": _chat(), "text": text}
+            if params.get("markdown"):
+                body["parse_mode"] = "Markdown"
+            if params.get("silent"):
+                body["disable_notification"] = True
+            response = await client.post(f"{base}/sendMessage", json=body)
+        elif action == "photo":
+            body = {"chat_id": _chat(), "photo": _require_url(params.get("url") or params.get("photo"))}
+            caption = str(params.get("caption") or "").strip()
+            if caption:
+                body["caption"] = caption
+            response = await client.post(f"{base}/sendPhoto", json=body)
+        elif action == "document":
+            body = {
+                "chat_id": _chat(),
+                "document": _require_url(params.get("url") or params.get("document")),
+            }
+            caption = str(params.get("caption") or "").strip()
+            if caption:
+                body["caption"] = caption
+            response = await client.post(f"{base}/sendDocument", json=body)
+        elif action == "poll":
+            question = str(params.get("question") or "").strip()
+            options = [str(item).strip() for item in (params.get("options") or []) if str(item).strip()]
+            if not question:
+                raise ToolError("Question du sondage requise (question).")
+            if len(options) < 2:
+                raise ToolError("Un sondage requiert au moins 2 options.")
+            response = await client.post(
+                f"{base}/sendPoll",
+                json={"chat_id": _chat(), "question": question, "options": options},
+            )
+        else:
+            raise ToolError("Action Telegram inconnue (send, photo, document, poll, me, updates).")
+
     if response.status_code >= 400:
-        raise ToolError(f"Telegram a refusé l'envoi (HTTP {response.status_code}).")
-    return {"sent": True, "chat_id": chat_id}
+        raise ToolError(f"Telegram a refusé la demande (HTTP {response.status_code}).")
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    if data.get("ok") is False:
+        raise ToolError(f"Telegram a refusé la demande : {data.get('description') or 'erreur'}")
+    if action in ("me", "updates"):
+        return {"action": action, "result": data.get("result")}
+    return {"sent": True, "action": action, "chat_id": chat_id}
 
 
 @handler("tool-image-generate")
