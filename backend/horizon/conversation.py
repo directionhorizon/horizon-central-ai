@@ -82,7 +82,8 @@ def history(
     limit = MAX_MESSAGES if limit is None else limit
     max_chars = MAX_CHARS if max_chars is None else max_chars
     rows = db.execute(
-        "SELECT role, content FROM messages WHERE session_id=? ORDER BY created_at, id",
+        "SELECT role, content FROM messages WHERE session_id=? AND role IN ('user','assistant') "
+        "ORDER BY created_at, id",
         (sid,),
     ).fetchall()
     if limit > 0:
