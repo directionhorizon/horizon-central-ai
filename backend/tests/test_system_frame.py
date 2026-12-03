@@ -83,7 +83,7 @@ def _nouveau_systeme(
 def _fake_chat(agent_ids: list[str], captured: list[list[str]]):
     """Simule le fournisseur et garde chaque prompt réellement envoyé."""
 
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         captured.append([message["content"] for message in messages])
         system_prompt = messages[0]["content"]
         if "planificateur" in system_prompt:

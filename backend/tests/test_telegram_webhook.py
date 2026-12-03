@@ -42,9 +42,9 @@ def _install(monkeypatch, *, with_ai: bool) -> None:
     monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
     monkeypatch.setattr(telegram.httpx, "AsyncClient", _FakeClient)
     if with_ai:
-        async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
-            return {"content": "Réponse de test IA", "model": "m", "provider_id": "p",
-                    "provider_name": "P", "usage": {}}
+        async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
+            return {"content": "Réponse de test IA", "tool_calls": [], "model": "m",
+                    "provider_id": "p", "provider_name": "P", "usage": {}}
 
         monkeypatch.setattr(llm, "chat", _chat)
         monkeypatch.setattr(

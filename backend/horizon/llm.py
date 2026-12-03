@@ -174,8 +174,13 @@ async def chat(
     model: str | None = None,
     temperature: float = 0.2,
     timeout_s: float = DEFAULT_TIMEOUT_S,
+    tools: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Envoie une conversation au fournisseur et renvoie la réponse utile.
+
+    `tools` (facultatif) déclare des **appels de fonction natifs** (format OpenAI) :
+    certains fournisseurs (Gemini) refusent une consigne d'outil en texte et
+    n'acceptent que ce mécanisme. La réponse contient alors `tool_calls`.
 
     Lève `LLMError` si le fournisseur n'est pas configuré ou échoue.
     """
@@ -204,6 +209,9 @@ async def chat(
                     "temperature": temperature,
                     "stream": False,
                 }
+                if tools:
+                    body["tools"] = tools
+                    body["tool_choice"] = "auto"
                 # 429/503 = surcharge passagère du fournisseur : on réessaie.
                 for attempt in range(3):
                     response = await client.post(
@@ -260,12 +268,14 @@ async def chat(
     first = choices[0] if isinstance(choices[0], dict) else {}
     message = first.get("message") if isinstance(first.get("message"), dict) else {}
     content = message.get("content")
-    if not isinstance(content, str) or not content.strip():
+    tool_calls = message.get("tool_calls") if isinstance(message.get("tool_calls"), list) else []
+    if (not isinstance(content, str) or not content.strip()) and not tool_calls:
         raise LLMError("Réponse fournisseur vide.")
 
     usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
     return {
-        "content": content,
+        "content": content if isinstance(content, str) else "",
+        "tool_calls": tool_calls,
         "model": chosen_model,
         "provider_id": config.id,
         "provider_name": config.name,

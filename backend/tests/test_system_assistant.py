@@ -69,7 +69,7 @@ def _proposal() -> dict:
 
 
 def _fake(seen: list[dict], proposal: dict | None = None):
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         seen.append({"messages": list(messages)})
         return {
             "content": json.dumps(proposal or _proposal(), ensure_ascii=False),
@@ -341,7 +341,7 @@ def test_systeme_cree_utilisable(client, monkeypatch):
     system_id = created["systeme"]["id"]
     agent_ids = [agent["id"] for agent in created["agents"]]
 
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         prompt = messages[0]["content"]
         if "planificateur" in prompt:
             content = json.dumps(

@@ -37,7 +37,7 @@ def provider(client):
 def _fake_chat(plan_agents: list[str], calls: dict):
     """Double déterministe : un plan pour le planificateur, un texte pour chaque étape."""
 
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         calls["n"] += 1
         system_prompt = messages[0]["content"]
         if "planificateur" in system_prompt:

@@ -83,7 +83,7 @@ def _configure_provider(client):
 
 
 def _fake_chat(text):
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         return {
             "content": text,
             "model": model or "m",

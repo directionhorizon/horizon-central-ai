@@ -32,7 +32,7 @@ def provider(client):
 
 
 def _fake_chat(response_text):
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         return {
             "content": response_text,
             "model": model or "modele-test",
@@ -87,7 +87,7 @@ def test_competences_injectees_dans_le_prompt_native(client, provider, monkeypat
     """Les compétences du système et de l'agent sont réellement injectées."""
     captured: dict = {}
 
-    async def _capture(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _capture(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         captured["messages"] = messages
         return {
             "content": "ok",

@@ -31,7 +31,7 @@ def provider(client):
 
 
 def _fake_chat(agents: list[str], calls: dict, fail_at: int | None = None):
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         calls["n"] += 1
         prompt = messages[0]["content"]
         if "planificateur" in prompt:

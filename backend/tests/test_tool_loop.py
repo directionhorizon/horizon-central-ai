@@ -93,7 +93,7 @@ def _system(max_calls: int) -> dict:
 def _scripted(script: list[str], seen: list[dict]):
     """Double : renvoie les réponses dans l'ordre et mémorise les messages reçus."""
 
-    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0):
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
         seen.append({"messages": list(messages)})
         content = script.pop(0) if script else "Terminé."
         return {
@@ -283,4 +283,46 @@ def test_consommation_cumulee_sur_plusieurs_tours(monkeypatch):
 
     result = _run(agent, max_calls=2)
     assert result["usage"]["total_tokens"] == 2 * TOKENS, "la consommation couvre tous les tours"
+
+
+# --- 7. Appel de fonction NATIF (Gemini & co) ----------------------------
+
+def test_appel_de_fonction_natif(monkeypatch):
+    """Le modèle demande une main via un appel de fonction NATIF (format OpenAI)."""
+    agent = _agent()
+    _grant(agent, "tool-file-read")
+    name = _workspace_file("natif.txt", "NATIF-OK-99")
+
+    seen: list[dict] = []
+
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
+        seen.append({"messages": list(messages), "tools": tools})
+        if len(seen) == 1:
+            return {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call_1",
+                        "type": "function",
+                        "function": {"name": "tool-file-read", "arguments": json.dumps({"path": name})},
+                    }
+                ],
+                "model": "m", "provider_id": "p", "provider_name": "P", "usage": {},
+            }
+        return {"content": "Lu grâce à l'appel natif.", "tool_calls": [], "model": "m",
+                "provider_id": "p", "provider_name": "P", "usage": {}}
+
+    monkeypatch.setattr(llm, "chat", _chat)
+
+    result = _run(agent, max_calls=2)
+
+    assert result["output"] == "Lu grâce à l'appel natif."
+    assert result["runtime"]["tools"] == [
+        {"tool_id": "tool-file-read", "ok": True, "refused": False, "code": ""}
+    ]
+    # Les fonctions ont bien été déclarées NATIVEMENT au modèle.
+    assert seen[0]["tools"] and seen[0]["tools"][0]["function"]["name"] == "tool-file-read"
+    # Le résultat réel de l'outil revient dans un message « tool ».
+    assert seen[-1]["messages"][-1]["role"] == "tool"
+    assert "NATIF-OK-99" in seen[-1]["messages"][-1]["content"]
 

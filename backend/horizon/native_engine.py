@@ -272,6 +272,48 @@ async def _execute_tool(
     }
 
 
+#: Schéma générique des paramètres d'une main (le handler valide le détail).
+_TOOL_PARAMS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string"},
+        "limit": {"type": "integer"},
+        "text": {"type": "string"},
+        "message": {"type": "string"},
+        "query": {"type": "string"},
+        "url": {"type": "string"},
+        "path": {"type": "string"},
+        "organization": {"type": "string"},
+        "post_urn": {"type": "string"},
+        "task": {"type": "string"},
+        "system_id": {"type": "string"},
+        "agent_id": {"type": "string"},
+        "request": {"type": "string"},
+    },
+}
+
+
+def _native_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Schéma OpenAI des mains, pour l'appel de fonction **NATIF** du modèle.
+
+    Gemini (et d'autres) refusent une consigne d'outil écrite en texte : il faut
+    déclarer les fonctions nativement. Le nom de fonction est l'identifiant de la main.
+    """
+    schema: list[dict[str, Any]] = []
+    for tool in tools:
+        schema.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["id"],
+                    "description": str(tool.get("description") or tool.get("name") or "")[:200],
+                    "parameters": _TOOL_PARAMS_SCHEMA,
+                },
+            }
+        )
+    return schema
+
+
 def _tool_outcome_message(tool_id: str, outcome: dict[str, Any]) -> str:
     """Retourne à l'agent un compte rendu honnête (résultat, refus ou échec)."""
     if outcome.get("ok"):
@@ -327,17 +369,53 @@ async def run_mission(
         {"role": "user", "content": _build_prompt(agent, mission, step)},
     ]
 
+    native = _native_tools(available) if max_calls else []
     usages: list[dict[str, Any]] = []
     tools_used: list[dict[str, Any]] = []
     content = ""
     last: dict[str, Any] = {}
     for turn in range(max_calls + 1):
         try:
-            last = await llm.chat(provider, messages, temperature=0.2)
+            # Appel de fonction **NATIF** (Gemini & co) : la consigne d'outil écrite en
+            # texte provoque un « MALFORMED_FUNCTION_CALL » chez certains fournisseurs.
+            if native:
+                last = await llm.chat(provider, messages, temperature=0.2, tools=native)
+            else:
+                last = await llm.chat(provider, messages, temperature=0.2)
         except llm.LLMError as error:
             raise NativeEngineError(str(error)) from error
         usages.append(last.get("usage") or {})
         content = last.get("content") or ""
+        calls = last.get("tool_calls") or []
+        if calls and turn < max_calls:
+            messages.append({"role": "assistant", "content": content, "tool_calls": calls})
+            for call in calls:
+                function = call.get("function") if isinstance(call.get("function"), dict) else {}
+                tool_id = str(function.get("name") or "").strip()
+                try:
+                    params = json.loads(function.get("arguments") or "{}")
+                except ValueError:
+                    params = {}
+                outcome = await _execute_tool(
+                    db, agent, tool_id, params if isinstance(params, dict) else {}
+                )
+                tools_used.append(
+                    {
+                        "tool_id": tool_id,
+                        "ok": bool(outcome.get("ok")),
+                        "refused": bool(outcome.get("refused")),
+                        "code": outcome.get("code", ""),
+                    }
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": str(call.get("id") or tool_id),
+                        "content": _tool_outcome_message(tool_id, outcome),
+                    }
+                )
+            continue
+        # Repli texte (modèles sans appel de fonction natif).
         call = _parse_tool_call(content) if turn < max_calls else None
         if not call:
             break
