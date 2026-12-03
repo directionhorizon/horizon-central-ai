@@ -29,6 +29,7 @@ HELP_TEXT = (
     "🤖 HORIZON CENTRAL AI\n"
     "Posez votre question en langage simple : je réponds à partir du modèle "
     "configuré dans HORIZON.\n"
+    "📷 Envoyez une PHOTO ou une capture d'écran : je la regarde et je la commente.\n"
     "Commande : /help — afficher cette aide."
 )
 
@@ -121,6 +122,27 @@ async def send_typing(chat_id: Any) -> None:
         await _post("sendChatAction", {"chat_id": chat_id, "action": "typing"})
     except TelegramError:
         pass
+
+
+async def download_photo(file_id: str) -> bytes:
+    """Télécharge une photo envoyée au bot (toutes tailles confondues).
+
+    Échoue explicitement si Telegram refuse : on ne prétend jamais avoir « vu »
+    une image qu'on n'a pas récupérée.
+    """
+    if not file_id:
+        raise TelegramError("Identifiant de fichier manquant.")
+    data = await _post("getFile", {"file_id": file_id})
+    path = str(((data.get("result") or {}).get("file_path")) or "").strip()
+    if not path:
+        raise TelegramError("Telegram n'a pas renvoyé le chemin du fichier.")
+    async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+        response = await client.get(f"https://api.telegram.org/file/bot{token()}/{path}")
+    if response.status_code >= 400:
+        raise TelegramError(f"Téléchargement refusé par Telegram (HTTP {response.status_code}).")
+    if not response.content:
+        raise TelegramError("Fichier téléchargé vide.")
+    return response.content
 
 
 async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:

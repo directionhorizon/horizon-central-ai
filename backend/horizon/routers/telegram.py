@@ -34,17 +34,71 @@ def public_url() -> str:
     return _env("HORIZON_TELEGRAM_WEBHOOK_URL") or DEFAULT_WEBHOOK_URL
 
 
+async def _look_at_photo(chat_id: Any, photos: list[dict[str, Any]], caption: str) -> str:
+    """HORIZON **regarde** l'image envoyée (mains de vue) et répond.
+
+    C'est la « vue sur écran » côté utilisateur : on montre son écran au bot.
+    Si l'assistant est indisponible, la description réelle de l'image est tout de
+    même renvoyée — jamais de contenu inventé.
+    """
+    import base64
+
+    from .. import vision
+
+    largest = photos[-1] if isinstance(photos, list) and photos else {}
+    try:
+        data = await telegram.download_photo(str(largest.get("file_id") or ""))
+    except telegram.TelegramError as error:
+        return f"⚠️ Je n'ai pas pu récupérer l'image : {error}"
+    with connect() as db:
+        try:
+            description = await vision.describe(
+                db,
+                base64.b64encode(data).decode("ascii"),
+                caption
+                or (
+                    "Décris précisément cette capture d'écran : application ou site visible, "
+                    "textes lisibles, informations utiles, et toute erreur affichée."
+                ),
+            )
+        except Exception as error:  # noqa: BLE001 — jamais de description inventée
+            return f"⚠️ Analyse d'image impossible : {error}"
+        if not description:
+            return "⚠️ Je n'ai rien pu lire sur cette image."
+        question = (f"{caption}\n\n" if caption else "") + (
+            "L'utilisateur vient de t'envoyer une capture d'écran. Voici ce qu'elle "
+            "montre :\n" + description
+        )
+        try:
+            return await telegram.ai_reply(db, question, chat_id=chat_id)
+        except Exception as error:  # noqa: BLE001 — la vue prime sur la réponse assistée
+            return f"📷 Voici ce que je vois :\n{description}\n\n(réponse assistée indisponible : {error})"
+
+
 async def _process(update: dict[str, Any]) -> None:
-    """Traite un message reçu : commande d'aide, sinon réponse de l'assistant."""
+    """Traite un message reçu : photo (vue), commande d'aide, sinon réponse de l'assistant."""
     message = update.get("message") or update.get("edited_message") or {}
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
     text = str(message.get("text") or "").strip()
-    if not chat_id or not text:
+    caption = str(message.get("caption") or "").strip()
+    photos = message.get("photo") or []
+    if not chat_id:
         return
     # Verrou : seul le(s) chat(s) autorisé(s) (le propriétaire) est servi.
     # Tout autre interlocuteur est ignoré, sans réponse (aucune fuite d'information).
     if not telegram.is_allowed_chat(chat_id):
+        return
+    if photos:
+        # Une IMAGE : HORIZON la regarde d'abord, puis commente.
+        await telegram.send_typing(chat_id)
+        reply = await _look_at_photo(chat_id, photos, caption)
+        try:
+            await telegram.send_message(chat_id, reply)
+        except telegram.TelegramError:
+            pass
+        return
+    if not text:
         return
     command = text.split()[0].split("@")[0].lower()
     is_command = command in ("/start", "/help")

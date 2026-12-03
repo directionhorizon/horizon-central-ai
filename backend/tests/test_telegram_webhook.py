@@ -291,6 +291,65 @@ def test_assistant_peut_lancer_une_mission(client, monkeypatch):
     assert detail["steps"] and detail["steps"][0]["status"] == "completed"
 
 
+def test_bot_regarde_une_photo(client, monkeypatch):
+    """Envoyer une capture au bot : HORIZON la REGARDE (vision) puis répond."""
+    from horizon import llm, native_engine, telegram
+
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.delenv("HORIZON_TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
+    monkeypatch.setattr(telegram.httpx, "AsyncClient", _FakeClient)
+
+    seen: list = []
+
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
+        seen.append(messages)
+        return {
+            "content": "Une capture d'écran montrant un formulaire et un message d'erreur.",
+            "tool_calls": [], "model": "m", "provider_id": "p", "provider_name": "P", "usage": {},
+        }
+
+    monkeypatch.setattr(llm, "chat", _chat)
+    monkeypatch.setattr(
+        native_engine, "choose_provider",
+        lambda db: {"id": "p", "name": "P", "base_url": "http://x", "default_model": "m"},
+    )
+
+    async def _fake_download(file_id: str) -> bytes:
+        assert file_id == "fichier-1", "on prend le plus grand format fourni"
+        return b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+    monkeypatch.setattr(telegram, "download_photo", _fake_download)
+
+    _FakeClient.last = {}
+    update = {
+        "update_id": 77,
+        "message": {
+            "message_id": 5,
+            "chat": {"id": 12},
+            "caption": "Qu'est-ce que tu vois ?",
+            "photo": [{"file_id": "petit"}, {"file_id": "fichier-1"}],
+        },
+    }
+    response = client.post("/api/v1/telegram/webhook", json=update)
+    assert response.status_code == 200, response.text
+    assert _FakeClient.last["json"]["chat_id"] == 12
+    assert _FakeClient.last["json"]["text"]
+
+    # Preuve : l'image est bien PARVENUE au modèle de vision (message multimodal).
+    images = [
+        part
+        for messages in seen
+        for message in messages
+        if isinstance(message.get("content"), list)
+        for part in message["content"]
+        if isinstance(part, dict) and part.get("type") == "image_url"
+    ]
+    assert images, "l'image doit être transmise au modèle de vision"
+    assert images[0]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
 def test_schemas_declarent_les_parametres_attendus():
     """Les mains clés déclarent leurs paramètres réels (sinon le modèle les devine)."""
     from horizon import native_engine
