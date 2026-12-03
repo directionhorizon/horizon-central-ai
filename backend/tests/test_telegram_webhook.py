@@ -98,6 +98,30 @@ def test_webhook_secret_valide(client, monkeypatch):
     assert response.status_code == 200, response.text
 
 
+def test_webhook_chat_non_autorise_est_ignore(client, monkeypatch):
+    """Un chat non autorisé ne reçoit AUCUNE réponse (verrou propriétaire)."""
+    _install(monkeypatch, with_ai=True)
+    monkeypatch.setenv("HORIZON_TELEGRAM_CHAT_ID", "111")
+    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
+    _FakeClient.last = {}
+    update = {"update_id": 5, "message": {"chat": {"id": 999}, "text": "intrus"}}
+    response = client.post("/api/v1/telegram/webhook", json=update)
+    assert response.status_code == 200
+    assert _FakeClient.last == {}
+
+
+def test_webhook_chat_autorise_repond(client, monkeypatch):
+    """Le chat propriétaire (autorisé) reçoit bien une réponse."""
+    _install(monkeypatch, with_ai=True)
+    monkeypatch.setenv("HORIZON_TELEGRAM_CHAT_ID", "111")
+    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
+    _FakeClient.last = {}
+    update = {"update_id": 6, "message": {"chat": {"id": 111}, "text": "bonjour"}}
+    response = client.post("/api/v1/telegram/webhook", json=update)
+    assert response.status_code == 200
+    assert str(_FakeClient.last.get("url", "")).endswith("/sendMessage")
+
+
 def test_assistant_horizon_est_seed(client):
     """Le système HORIZON ASSISTANT et son agent existent, avec des mains attribuées."""
     agents = client.get(

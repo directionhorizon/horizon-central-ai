@@ -42,6 +42,10 @@ async def _process(update: dict[str, Any]) -> None:
     text = str(message.get("text") or "").strip()
     if not chat_id or not text:
         return
+    # Verrou : seul le(s) chat(s) autorisé(s) (le propriétaire) est servi.
+    # Tout autre interlocuteur est ignoré, sans réponse (aucune fuite d'information).
+    if not telegram.is_allowed_chat(chat_id):
+        return
     command = text.split()[0].split("@")[0].lower()
     if command in ("/start", "/help"):
         reply = telegram.HELP_TEXT

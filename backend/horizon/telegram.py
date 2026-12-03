@@ -41,6 +41,22 @@ def _env(name: str) -> str:
     return (os.getenv(name) or "").strip()
 
 
+def allowed_chat_ids() -> set[str]:
+    """Chats autorisés à parler au bot.
+
+    Par défaut, le chat propriétaire (`HORIZON_TELEGRAM_CHAT_ID`). Pour plusieurs
+    personnes, `HORIZON_TELEGRAM_ALLOWED_CHAT_IDS` (séparés par des virgules).
+    """
+    raw = _env("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS") or _env("HORIZON_TELEGRAM_CHAT_ID")
+    return {part.strip() for part in raw.replace(";", ",").split(",") if part.strip()}
+
+
+def is_allowed_chat(chat_id: Any) -> bool:
+    """Vrai si ce chat est autorisé. Liste vide = aucun filtrage (déconseillé)."""
+    allowed = allowed_chat_ids()
+    return not allowed or str(chat_id) in allowed
+
+
 def token() -> str:
     value = _env("HORIZON_TELEGRAM_BOT_TOKEN")
     if not value:
