@@ -136,6 +136,63 @@ def test_assistant_horizon_est_seed(client):
     assert "tool-file-read" in ids
 
 
+def test_assistant_peut_AGIR_sur_les_apps_connectees(client):
+    """L'assistant n'est pas bridé en lecture : il peut produire, publier, planifier."""
+    ids = [
+        tool["id"]
+        for tool in client.get("/api/v1/agents/agent-horizon-assistant/tools").json()["items"]
+    ]
+    # Apps déjà connectées (Google OAuth) : Drive, Sheets, Calendar, Gmail, YouTube.
+    for tool_id in (
+        "tool-drive-list",
+        "tool-drive-read",
+        "tool-drive-upload",
+        "tool-sheets-read",
+        "tool-sheets-append",
+        "tool-calendar-list",
+        "tool-calendar-create",
+        "tool-email-send",
+        "tool-youtube-list",
+        "tool-youtube-stats",
+    ):
+        assert tool_id in ids, tool_id
+    # Réseaux sociaux, messagerie, création, fichiers, planification.
+    for tool_id in (
+        "tool-linkedin",
+        "tool-facebook",
+        "tool-instagram",
+        "tool-tiktok",
+        "tool-telegram-bot",
+        "tool-image-generate",
+        "tool-file-write",
+        "tool-schedule",
+        "tool-notifications",
+    ):
+        assert tool_id in ids, tool_id
+    # Moindre privilège : les mains à RISQUE ÉLEVÉ restent hors de portée de l'assistant.
+    for tool_id in ("tool-terminal", "tool-payment", "tool-screen-control", "tool-robot"):
+        assert tool_id not in ids, tool_id
+
+
+def test_assistant_a_un_mandat_d_action(client):
+    """Le mandat dit explicitement d'AGIR (et non « tu ne remplaces aucun agent »)."""
+    from horizon.db import connect
+
+    with connect() as db:
+        row = db.execute(
+            "SELECT spec FROM agents WHERE id='agent-horizon-assistant'"
+        ).fetchone()
+        config = db.execute(
+            "SELECT config_json FROM orchestrators WHERE id='system-horizon-assistant'"
+        ).fetchone()
+    assert row is not None
+    spec = str(row["spec"])
+    assert "AGIS" in spec or "AGIR" in spec
+    assert "tu ne remplaces" not in spec.lower()
+    assert config is not None
+    assert '"max_tool_calls": 8' in str(config["config_json"])
+
+
 def test_tool_horizon_overview(client):
     """La main tool-horizon renvoie l'état RÉEL de HORIZON (compteurs), sans invention."""
     response = client.post(

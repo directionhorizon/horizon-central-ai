@@ -783,7 +783,7 @@ HORIZON_ASSISTANT_SEED = {
         "Assistant conversationnel de HORIZON : répond aux messages en s'appuyant "
         "sur les données réelles (projets, missions, mémoire, connecteurs) et le web."
     ),
-    "config_json": '{"max_tool_calls": 4}',
+    "config_json": '{"max_tool_calls": 8}',
 }
 
 HORIZON_ASSISTANT_AGENT = {
@@ -792,29 +792,57 @@ HORIZON_ASSISTANT_AGENT = {
     "role": "orchestrator",
     "description": "Répond aux messages en consultant les données réelles de HORIZON.",
     "spec": (
-        "Tu es l'assistant de HORIZON CENTRAL AI : la porte d'entrée conversationnelle "
-        "du système. Réponds en français, de façon claire et brève. Tu ne remplaces "
-        "aucun agent ni système : tu CONSULTES les données réelles de HORIZON (projets, "
-        "missions, mémoire, connecteurs, journal, fichiers, web) et, si une demande "
-        "relève d'un système d'orchestration, tu la DÉLÈGUES à ce système via l'outil "
-        "de délégation pour qu'il la coordonne. N'invente jamais une donnée et ne "
-        "prétends jamais avoir exécuté une action toi-même."
+        "Tu es HORIZON CENTRAL AI : la porte d'entrée conversationnelle ET le centre de "
+        "commande. Tu ne te contentes pas de répondre — tu AGIS. Tu disposes de mains "
+        "réelles (données HORIZON, fichiers, Google Drive/Sheets/Calendar/Gmail, YouTube, "
+        "réseaux sociaux, Telegram, images, planification, notifications, délégation). "
+        "Quand une demande appelle une action, EXÉCUTE-la avec tes mains et rends compte "
+        "du RÉSULTAT réel. Si une main est refusée ou échoue, dis-le précisément, sans "
+        "jamais prétendre avoir agi. Pour une demande qui relève d'un autre système "
+        "d'orchestration, DÉLÈGUE-la (tool-delegate). N'invente jamais une donnée, un "
+        "diagnostic ni une action : tu ne rapportes que ce que les outils renvoient."
     ),
 }
 
 HORIZON_ASSISTANT_TOOLS = (
+    # Connaissance & pilotage de HORIZON
     "tool-horizon",
-    "tool-delegate",
     "tool-memory",
     "tool-monitoring",
     "tool-skills",
     "tool-plan",
-    "tool-web-search",
-    "tool-web-extract",
-    "tool-file-list",
-    "tool-file-read",
+    "tool-delegate",
     "tool-audit-log",
     "tool-data-extract",
+    "tool-web-search",
+    "tool-web-extract",
+    # Fichiers (lecture ET production)
+    "tool-file-list",
+    "tool-file-read",
+    "tool-file-write",
+    "tool-pdf-read",
+    # Google (déjà connecté en OAuth : Drive, Sheets, Calendar, Gmail, YouTube)
+    "tool-drive-list",
+    "tool-drive-read",
+    "tool-drive-upload",
+    "tool-sheets-read",
+    "tool-sheets-append",
+    "tool-calendar-list",
+    "tool-calendar-create",
+    "tool-email-send",
+    "tool-youtube-list",
+    "tool-youtube-stats",
+    # Réseaux sociaux & messagerie
+    "tool-linkedin",
+    "tool-facebook",
+    "tool-instagram",
+    "tool-tiktok",
+    "tool-telegram-bot",
+    # Création, ordonnancement, notification
+    "tool-image-generate",
+    "tool-schedule",
+    "tool-notifications",
+    "tool-rss",
 )
 
 #: Répertoire des fichiers sources du catalogue de skills, classés par catégorie.
@@ -1067,6 +1095,23 @@ def _ensure_horizon_assistant(db: sqlite3.Connection) -> None:
                 agent["description"], agent["spec"], "active", stamp, stamp,
             ),
         )
+
+    # Les champs de seed sont la PROPRIÉTÉ DU CODE : on les réaligne à chaque démarrage,
+    # donc une installation existante reçoit le nouveau mandat (« agir ») et ses mains —
+    # sans jamais toucher aux attributions déjà en place.
+    db.execute(
+        "UPDATE orchestrators SET description=?, config_json=?, updated_at=? WHERE id=?",
+        (
+            HORIZON_ASSISTANT_SEED["description"],
+            HORIZON_ASSISTANT_SEED["config_json"],
+            stamp,
+            HORIZON_ASSISTANT_SEED["id"],
+        ),
+    )
+    db.execute(
+        "UPDATE agents SET description=?, spec=?, updated_at=? WHERE id=?",
+        (agent["description"], agent["spec"], stamp, agent["id"]),
+    )
 
     def _tool_exists(tool_id: str) -> bool:
         return db.execute("SELECT id FROM tools WHERE id=?", (tool_id,)).fetchone() is not None
