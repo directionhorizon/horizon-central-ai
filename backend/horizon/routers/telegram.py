@@ -61,16 +61,13 @@ async def _process(update: dict[str, Any]) -> None:
         # Envoi « best effort » : un échec ne doit pas déclencher de renvoi en boucle.
         pass
     if not is_command:
-        # Mémoire longue : APRÈS l'envoi (aucune latence ajoutée), on condense les
-        # échanges sortis de la fenêtre — conversation du canal ET mémoire partagée.
+        # Mémoire durable : APRÈS l'envoi (aucune latence ajoutée), on condense le fil
+        # Telegram et on met à jour le profil partagé (faits connus aussi de l'app).
         try:
             with connect() as db:
-                await conversation.maybe_summarize(
-                    db, conversation.session_id("telegram", chat_id)
-                )
-                shared = conversation.shared_session_id()
-                if shared:
-                    await conversation.maybe_summarize(db, shared)
+                sid = conversation.session_id("telegram", chat_id)
+                await conversation.maybe_summarize(db, sid)
+                await conversation.remember_exchange(db, text, reply)
         except Exception:  # noqa: BLE001 — jamais bloquant pour la réponse
             pass
 

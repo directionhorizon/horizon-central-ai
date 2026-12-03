@@ -32,43 +32,118 @@ SUMMARY_TRIGGER_MESSAGES = 40
 #: Rôles acceptés par la table `messages`.
 _ROLES = ("user", "assistant", "system")
 
-#: Conversation PARTAGÉE par tous les canaux (mémoire unique app + Telegram).
-#: Mettre `HORIZON_SHARED_SESSION_ID` à vide pour désactiver le partage.
-SHARED_SESSION_ENV = "HORIZON_SHARED_SESSION_ID"
-DEFAULT_SHARED_SESSION = "main"
-SHARED_SESSION_TITLE = "Conversation partagée (app + Telegram)"
+#: Mémoire PARTAGÉE (profil durable) : des FAITS connus de tous les canaux.
+#: Les fils de discussion, eux, restent **strictement séparés** (app ≠ Telegram).
+#: Mettre `HORIZON_PROFILE_SESSION_ID` à vide pour désactiver la mémoire commune.
+PROFILE_ENV = "HORIZON_PROFILE_SESSION_ID"
+DEFAULT_PROFILE_SESSION = "profil-partage"
+PROFILE_TITLE = "Profil partagé (faits connus de l'app et de Telegram)"
+PROFILE_TAG = "[PROFIL PARTAGÉ]"
 
 
-def shared_session_id() -> str:
-    """Identifiant de la conversation partagée ('' = pas de partage)."""
-    raw = os.getenv(SHARED_SESSION_ENV)
-    return DEFAULT_SHARED_SESSION if raw is None else raw.strip()
+def profile_session_id() -> str:
+    """Session technique qui porte le profil partagé ('' = mémoire non partagée)."""
+    raw = os.getenv(PROFILE_ENV)
+    return DEFAULT_PROFILE_SESSION if raw is None else raw.strip()
 
 
 def record(db: sqlite3.Connection, sid: str, role: str, content: str) -> None:
-    """Enregistre un échange dans la session du canal **et** dans la conversation partagée.
+    """Enregistre un échange dans le fil de SON canal — **sans jamais le mélanger**.
 
-    C'est ce qui rend la mémoire **synchrone** : ce qui est dit sur Telegram est
-    aussitôt connu du chat web — et inversement. Peu importe la plateforme, on
-    commande le même HORIZON.
+    Chaque plateforme garde son propre fil de discussion. Seule la mémoire durable
+    (le profil) est commune : voir `profile` et `remember_exchange`.
     """
     append(db, sid, role, content)
-    shared = shared_session_id()
-    if shared and shared != sid:
-        ensure_session(db, shared, SHARED_SESSION_TITLE)
-        append(db, shared, role, content)
 
 
-def shared_history(db: sqlite3.Connection, **kwargs: Any) -> list[dict[str, str]]:
-    """Historique de la conversation partagée (tous canaux confondus)."""
-    shared = shared_session_id()
-    return history(db, shared, **kwargs) if shared else []
+def _profile_row(db: sqlite3.Connection, sid: str):
+    """Ligne du profil partagé (ou None)."""
+    return db.execute(
+        "SELECT rowid AS rid, id, content FROM messages "
+        "WHERE session_id=? AND role='system' AND content LIKE ? "
+        "ORDER BY rowid DESC LIMIT 1",
+        (sid, f"{PROFILE_TAG}%"),
+    ).fetchone()
 
 
-def shared_memory(db: sqlite3.Connection) -> str:
-    """Mémoire longue (résumé durable) de la conversation partagée."""
-    shared = shared_session_id()
-    return summary(db, shared) if shared else ""
+def profile(db: sqlite3.Connection) -> str:
+    """Profil durable partagé entre les canaux ('' si aucun)."""
+    sid = profile_session_id()
+    if not sid:
+        return ""
+    row = _profile_row(db, sid)
+    if not row:
+        return ""
+    text = str(row["content"] or "")
+    return text.split("\n", 1)[1].strip() if "\n" in text else ""
+
+
+def save_profile(db: sqlite3.Connection, text: str) -> None:
+    """Écrit (ou remplace) le profil durable partagé."""
+    sid = profile_session_id()
+    if not sid:
+        return
+    content = (f"{PROFILE_TAG}\n{text.strip()}")[:MAX_MESSAGE_CHARS]
+    row = _profile_row(db, sid)
+    if row:
+        db.execute("UPDATE messages SET content=? WHERE id=?", (content, row["id"]))
+    else:
+        ensure_session(db, sid, PROFILE_TITLE)
+        db.execute(
+            "INSERT INTO messages(id,session_id,role,content,created_at) VALUES(?,?,?,?,?)",
+            (str(uuid.uuid4()), sid, "system", content, now()),
+        )
+    db.commit()
+
+
+def memory_for(db: sqlite3.Connection, sid: str) -> str:
+    """Mémoire durable à injecter pour un canal = profil partagé + résumé de SON fil.
+
+    Le libellé est explicite pour éviter toute confusion : les faits venus d'ailleurs
+    sont des **connaissances**, pas des messages de la conversation en cours.
+    """
+    parts: list[str] = []
+    shared = profile(db)
+    if shared:
+        parts.append(
+            "Faits que tu connais déjà, toutes plateformes confondues (app ET Telegram). "
+            "Ce ne sont PAS des messages de la conversation en cours : utilise-les comme "
+            "connaissance, sans les présenter comme ce qui vient d'être dit.\n" + shared
+        )
+    own = summary(db, sid)
+    if own:
+        parts.append("Rappel des échanges antérieurs de CE fil de discussion :\n" + own)
+    return "\n\n".join(parts)
+
+
+async def remember_exchange(
+    db: sqlite3.Connection,
+    user_text: str,
+    assistant_text: str,
+) -> str | None:
+    """Met à jour le PROFIL PARTAGÉ avec le dernier échange (mémoire inter-canaux).
+
+    Appelé APRÈS l'envoi de la réponse : aucune latence perçue. On n'y met que des
+    **faits durables**, jamais le dialogue — donc aucun mélange des fils.
+    """
+    if not profile_session_id():
+        return None
+    exchange = [
+        {"role": "user", "content": user_text},
+        {"role": "assistant", "content": assistant_text},
+    ]
+    from . import native_engine  # import tardif : évite tout cycle
+
+    try:
+        updated = await native_engine.summarize(
+            db, previous=profile(db), messages=exchange, style="profile"
+        )
+    except Exception:  # noqa: BLE001 — la mémoire ne doit jamais casser la réponse
+        return None
+    if updated and updated.strip():
+        save_profile(db, updated)
+        return updated
+    return None
 
 
 def session_id(channel: str, key: Any) -> str:

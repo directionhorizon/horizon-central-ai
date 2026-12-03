@@ -529,16 +529,38 @@ async def run_assistant(
     )
 
 
+#: Consignes de synthèse selon l'usage : fil de discussion, ou profil durable partagé.
+_SUMMARY_STYLES = {
+    "conversation": (
+        "Tu tiens la mémoire longue d'UNE conversation (un seul canal). Voici le résumé "
+        "existant, puis de NOUVEAUX échanges. Produis un résumé CUMULATIF en français "
+        "(200 mots maximum) : qui est l'utilisateur, ses projets, ses préférences, les "
+        "décisions prises et les faits utiles. N'invente rien ; n'ajoute aucune "
+        "information absente des échanges."
+    ),
+    "profile": (
+        "Tu tiens le PROFIL DURABLE d'un utilisateur, partagé entre plusieurs plateformes "
+        "(app web et Telegram). Voici le profil existant, puis un NOUVEL échange. Renvoie "
+        "le profil mis à jour en français (150 mots maximum) en ne conservant que des "
+        "FAITS STABLES : identité, projets, préférences, contexte durable. Ignore le "
+        "bavardage, les salutations et les questions ponctuelles, et ne recopie jamais le "
+        "dialogue. Si l'échange n'apporte aucun fait durable, renvoie le profil existant "
+        "tel quel. N'invente rien."
+    ),
+}
+
+
 async def summarize(
     db: sqlite3.Connection,
     *,
     previous: str,
     messages: list[dict[str, str]],
+    style: str = "conversation",
 ) -> str:
-    """Condense d'anciens échanges en un résumé FACTUEL (mémoire longue).
+    """Condense des échanges en mémoire FACTUELLE (fil de discussion ou profil partagé).
 
-    Aucune invention : le modèle ne reçoit que la conversation elle-même et doit
-    s'y tenir. Renvoie le résumé cumulatif (chaîne, éventuellement vide).
+    Aucune invention : le modèle ne reçoit que les échanges et doit s'y tenir.
+    Renvoie le texte cumulatif (chaîne, éventuellement vide).
     """
     provider = choose_provider(db)
     if provider is None:
@@ -548,14 +570,11 @@ async def summarize(
         for item in messages
         if item.get("content")
     )[-12000:]
+    heading = "Résumé existant" if style == "conversation" else "Profil existant"
+    body = "Nouveaux échanges" if style == "conversation" else "Nouvel échange"
     instruction = (
-        "Tu tiens la mémoire longue d'une conversation. Voici le résumé existant, puis "
-        "de NOUVEAUX échanges. Produis un résumé CUMULATIF en français (200 mots maximum) : "
-        "qui est l'utilisateur, ses projets, ses préférences, les décisions prises et les "
-        "faits utiles à retenir. N'invente rien ; n'ajoute aucune information absente des "
-        "échanges.\n\n"
-        f"Résumé existant :\n{previous.strip() or '(aucun)'}\n\n"
-        f"Nouveaux échanges :\n{transcript}"
+        _SUMMARY_STYLES.get(style, _SUMMARY_STYLES["conversation"])
+        + f"\n\n{heading} :\n{previous.strip() or '(aucun)'}\n\n{body} :\n{transcript}"
     )
     result = await llm.chat(
         provider,

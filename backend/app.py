@@ -314,8 +314,10 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
         if not exists:
             raise HTTPException(404, "Session introuvable.")
         # Historique + mémoire lus AVANT d'enregistrer le message courant (sinon doublon).
-        history = conversation.shared_history(db)
-        memory = conversation.shared_memory(db)
+        # FIL SÉPARÉ : l'app garde SA propre discussion ; la mémoire durable (profil
+        # partagé entre plateformes + résumé de ce fil) est ajoutée à part.
+        history = conversation.history(db, session_id)
+        memory = conversation.memory_for(db, session_id)
         provider, model = llm_repo.resolve_for_use(db)
         conversation.record(db, session_id, "user", payload.content)
     # Aucun modèle vérifié : statut honnête conservé, aucune réponse inventée.
@@ -355,8 +357,9 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
             target_id=session_id, result="success",
             detail=f"Réponse générée par {provider.get('id')} ({runtime.get('model') or model}).",
         )
-    # Mémoire longue : condensation APRÈS la réponse (aucune latence ajoutée).
-    background.add_task(_summarize_session, session_id)
+    # Mémoire durable : APRÈS la réponse (aucune latence ajoutée), on condense le fil
+    # et on met à jour le profil partagé (faits connus de l'app ET de Telegram).
+    background.add_task(_remember, session_id, payload.content, output)
     return {
         "session_id": session_id,
         "message": {"id": aid, "role": "assistant", "content": output, "created_at": astamp},
@@ -372,18 +375,15 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
     }
 
 
-async def _summarize_session(session_id: str) -> None:
-    """Condense en tâche de fond les échanges sortis de la fenêtre (mémoire longue).
+async def _remember(session_id: str, user_text: str, assistant_text: str) -> None:
+    """Mémoire durable, en tâche de fond : résumé du fil + profil partagé.
 
-    Traite la session du canal ET la conversation partagée. Jamais bloquant :
-    un échec de synthèse ne doit pas remonter à l'utilisateur.
+    Jamais bloquant : un échec de synthèse ne doit pas remonter à l'utilisateur.
     """
     try:
         with connect() as db:
             await conversation.maybe_summarize(db, session_id)
-            shared = conversation.shared_session_id()
-            if shared and shared != session_id:
-                await conversation.maybe_summarize(db, shared)
+            await conversation.remember_exchange(db, user_text, assistant_text)
     except Exception:  # noqa: BLE001
         pass
 

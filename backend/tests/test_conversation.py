@@ -151,7 +151,15 @@ def test_telegram_conserve_le_fil(client, monkeypatch):
     _send("Je m'appelle Ali", 1)
     _send("Quel est mon prénom ?", 2)
 
-    second_prompt = [item["content"] for item in seen[1]]
+    # `seen` contient AUSSI les appels de synthèse (profil) : on ne garde que les
+    # appels de l'assistant (dont l'invite porte la personnalité HORIZON).
+    assistant_prompts = [
+        [item["content"] for item in messages]
+        for messages in seen
+        if messages and "HORIZON CENTRAL AI" in str(messages[0].get("content") or "")
+    ]
+    assert len(assistant_prompts) >= 2, seen
+    second_prompt = assistant_prompts[1]
     assert "Je m'appelle Ali" in second_prompt     # le fil précédent est rejoué
     assert "réponse 1" in second_prompt            # y compris la réponse de l'assistant
     with connect() as db:
@@ -187,9 +195,10 @@ def test_telegram_annonce_qu_il_ecrit(client, monkeypatch):
 # --- Le chat web partage le même magasin -------------------------------------
 
 
-def test_chat_web_utilise_l_historique_partage():
+def test_chat_web_utilise_le_moteur_unifie():
+    """L'app web passe par le MÊME moteur que Telegram (avec outils)."""
     src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-    assert "conversation.shared_history(db)" in src
+    assert "conversation.history(db, session_id)" in src
     assert "native_engine.run_assistant(" in src
 
 
@@ -251,62 +260,64 @@ def test_run_assistant_inclut_la_memoire_longue(client, monkeypatch):
     assert "pharmacie NGOYO" in prompt
 
 
-def test_app_web_transmet_la_memoire_longue():
+def test_app_web_transmet_la_memoire_durable():
+    """La mémoire durable (profil partagé + résumé du fil) est bien injectée."""
     src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-    assert "conversation.shared_memory(db)" in src
+    assert "conversation.memory_for(db, session_id)" in src
 
 
-# --- Mémoire PARTAGÉE entre les canaux --------------------------------------
+# --- Fils SÉPARÉS + mémoire durable partagée --------------------------------
 
 
-def test_memoire_partagee_entre_app_et_telegram(client, monkeypatch):
-    """Ce qui est dit dans l'app web est connu de Telegram — et inversement."""
-    monkeypatch.setattr(telegram.httpx, "AsyncClient", _FakeClient)
-    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
-    monkeypatch.delenv("HORIZON_TELEGRAM_WEBHOOK_SECRET", raising=False)
-    monkeypatch.delenv("HORIZON_TELEGRAM_CHAT_ID", raising=False)
-    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
-    monkeypatch.delenv("HORIZON_SHARED_SESSION_ID", raising=False)
-    seen: list[list[dict]] = []
-    monkeypatch.setattr(llm, "chat", _fake_model(seen))
+def test_les_fils_ne_se_melangent_jamais(client, monkeypatch):
+    """Chaque canal garde SON fil de discussion : aucun message ne fuit d'un canal à l'autre."""
+    monkeypatch.delenv("HORIZON_PROFILE_SESSION_ID", raising=False)
+    web = f"test:web:{uuid.uuid4()}"
+    tel = f"test:telegram:{uuid.uuid4()}"
+    with connect() as db:
+        conversation.record(db, web, "user", "message de l'app web")
+        conversation.record(db, tel, "user", "message de Telegram")
+        web_thread = [item["content"] for item in conversation.history(db, web)]
+        tel_thread = [item["content"] for item in conversation.history(db, tel)]
+    assert web_thread == ["message de l'app web"]
+    assert tel_thread == ["message de Telegram"]
+
+
+def test_profil_partage_sans_melanger_les_dialogues(client, monkeypatch):
+    """Les faits sont communs aux canaux, mais présentés comme connaissance — pas comme dialogue."""
+    monkeypatch.delenv("HORIZON_PROFILE_SESSION_ID", raising=False)
+    sid = f"test:{uuid.uuid4()}"
+    with connect() as db:
+        conversation.save_profile(db, "L'utilisateur s'appelle Ali (projet NGOYO).")
+        assert "Ali" in conversation.profile(db)
+        memory = conversation.memory_for(db, sid)
+        assert "Ali" in memory
+        assert "PAS des messages de la conversation en cours" in memory
+        # …et le fil de ce canal reste vide : aucun échange n'a été importé.
+        assert conversation.history(db, sid) == []
+
+
+def test_remember_exchange_alimente_le_profil(client, monkeypatch):
+    """Après un échange, le profil durable est mis à jour (via le modèle, en tâche de fond)."""
+    monkeypatch.delenv("HORIZON_PROFILE_SESSION_ID", raising=False)
+    monkeypatch.setattr(llm, "chat", _fake_model([]))
     _provider(monkeypatch)
-
-    # 1) Un échange « côté app web » (session du canal web).
-    web_sid = f"test:{uuid.uuid4()}"
     with connect() as db:
-        conversation.record(db, web_sid, "user", "Je m'appelle Ali, projet NGOYO")
-        conversation.record(db, web_sid, "assistant", "C'est noté")
-
-    # 2) On interroge Telegram : il doit VOIR l'échange web.
-    client.post(
-        "/api/v1/telegram/webhook",
-        json={"update_id": 42, "message": {"chat": {"id": 999}, "text": "Quel est mon projet ?"}},
-    )
-    prompt = [item["content"] for item in seen[0]]
-    assert "Je m'appelle Ali, projet NGOYO" in prompt
-    assert "C'est noté" in prompt
-
-
-def test_conversation_partagee_unique(client):
-    """Les deux canaux écrivent dans LA MÊME conversation partagée."""
-    assert conversation.shared_session_id() == conversation.DEFAULT_SHARED_SESSION
-    sid = f"test:{uuid.uuid4()}"
-    with connect() as db:
-        conversation.record(db, sid, "user", "message canal web")
-        shared = conversation.history(
-            db, conversation.shared_session_id(), max_chars=100000
+        produced = asyncio.run(
+            conversation.remember_exchange(db, "Je m'appelle Ali", "Enchanté Ali")
         )
-    assert any(item["content"] == "message canal web" for item in shared)
+        assert produced
+        assert conversation.profile(db) == produced
 
 
-def test_partage_desactivable(client, monkeypatch):
-    """`HORIZON_SHARED_SESSION_ID` vide : chaque canal reste isolé."""
-    monkeypatch.setenv("HORIZON_SHARED_SESSION_ID", "")
+def test_profil_desactivable(client, monkeypatch):
+    """`HORIZON_PROFILE_SESSION_ID` vide : aucune mémoire commune entre canaux."""
+    monkeypatch.setenv("HORIZON_PROFILE_SESSION_ID", "")
     sid = f"test:{uuid.uuid4()}"
     with connect() as db:
-        conversation.record(db, sid, "user", "isolé")
-        assert conversation.shared_history(db) == []
-        assert conversation.shared_memory(db) == ""
+        conversation.save_profile(db, "ne doit pas être écrit")
+        assert conversation.profile(db) == ""
+        assert conversation.memory_for(db, sid) == ""
 
 
 # --- Rattrapage : import d'un export Telegram --------------------------------

@@ -130,15 +130,14 @@ async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:
     if not text.strip():
         return HELP_TEXT
     sid = conversation.session_id("telegram", chat_id) if chat_id is not None else None
-    # Historique + mémoire PARTAGÉS : une seule conversation, quel que soit le canal
-    # (l'app web et Telegram commandent le même HORIZON).
-    history = conversation.shared_history(db) if sid else []
-    memory = conversation.shared_memory(db) if sid else ""
+    # FIL SÉPARÉ : Telegram garde SA propre discussion. La mémoire durable (profil
+    # partagé + résumé de ce fil) est ajoutée à part → aucun mélange des dialogues.
+    history = conversation.history(db, sid) if sid else []
+    memory = conversation.memory_for(db, sid) if sid else ""
     question = text[: conversation.MAX_MESSAGE_CHARS]
     if sid:
         conversation.ensure_session(db, sid, f"Telegram {chat_id}")
         conversation.record(db, sid, "user", question)
-    memory = conversation.shared_memory(db) if sid else ""
     try:
         result = await native_engine.run_assistant(
             db, question, history=history, memory=memory
