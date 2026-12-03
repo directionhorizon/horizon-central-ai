@@ -22,6 +22,7 @@ from horizon import mcp_client
 from horizon import payment_providers
 from horizon import reconcile_worker
 from horizon import scheduler
+from horizon import self_knowledge
 from horizon import sync_worker
 from horizon import tool_runtime
 from horizon.auth import auth_enabled
@@ -322,7 +323,12 @@ async def add_message(session_id: str, payload: MessageCreate):
             "SELECT role, content FROM messages WHERE session_id=? ORDER BY created_at, id",
             (session_id,),
         ).fetchall()
-    conversation = [{"role": row["role"], "content": row["content"]} for row in history]
+        # Connaissance de soi : l'agent conversationnel doit comprendre HORIZON
+        # (vision, systèmes, agents, compétences, état) — quel que soit le LLM.
+        context_message = {"role": "system", "content": self_knowledge.context(db)}
+    conversation = [context_message] + [
+        {"role": row["role"], "content": row["content"]} for row in history
+    ]
 
     try:
         result = await llm_adapter.chat(provider, conversation, model=model)

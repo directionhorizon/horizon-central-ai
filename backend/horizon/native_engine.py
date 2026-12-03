@@ -338,6 +338,7 @@ async def run_mission(
     mission: dict[str, Any],
     step: dict[str, Any] | None = None,
     agent_id: str | None = None,
+    extra_frame: str = "",
 ) -> dict[str, Any]:
     """Exécute une mission via l'agent coordinateur (ou un agent désigné).
 
@@ -361,6 +362,11 @@ async def run_mission(
         else []
     )
     frame = system_frame(db, orchestrator["id"])
+    if extra_frame.strip():
+        # Connaître HORIZON lui-même (vision, systèmes, agents, compétences, état) :
+        # injecté dans le prompt → fonctionne avec N'IMPORTE QUEL modèle, sans
+        # aucun appel de fonction.
+        frame = extra_frame.strip() + ("\n\n" + frame if frame else "")
     system_prompt = _build_system_prompt(
         agent, skills, _tool_block(available, max_calls), frame
     )
@@ -472,4 +478,6 @@ async def run_assistant(db: sqlite3.Connection, text: str) -> dict[str, Any]:
     if system is None:
         raise NativeEngineError("Assistant HORIZON non enregistré (system-horizon-assistant).")
     mission = {"title": "Message reçu", "description": text, "priority": "normal"}
-    return await run_mission(db, system, mission)
+    from . import self_knowledge
+
+    return await run_mission(db, system, mission, extra_frame=self_knowledge.context(db))
