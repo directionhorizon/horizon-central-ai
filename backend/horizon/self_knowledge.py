@@ -10,6 +10,7 @@ fonctionne avec n'importe quel LLM (local ou en ligne). Les données sont **rée
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 from typing import Any
 
@@ -45,7 +46,63 @@ def _count(db: sqlite3.Connection, table: str) -> int | None:
     return int(rows[0]["n"]) if rows else None
 
 
-def context(db: sqlite3.Connection, *, max_chars: int = 6000) -> str:
+def _present(name: str) -> bool:
+    """Vrai si la variable d'environnement est renseignée (valeur JAMAIS exposée)."""
+    return bool((os.getenv(name) or "").strip())
+
+
+def _capabilities(db: sqlite3.Connection) -> list[str]:
+    """Capacités RÉELLEMENT configurées sur cette instance (présence, pas la valeur)."""
+    from . import oauth_connectors, tool_runtime
+
+    lines: list[str] = [
+        "",
+        "Capacités configurées sur CETTE instance (on indique leur présence, jamais la valeur) :",
+        f"- Telegram : bot = {'oui' if _present('HORIZON_TELEGRAM_BOT_TOKEN') else 'non'}"
+        f" ; webhook = {'oui' if _present('HORIZON_TELEGRAM_WEBHOOK_SECRET') else 'non'}"
+        f" ; chats autorisés = {len(_chats())}",
+    ]
+    try:
+        for key, info in oauth_connectors.provider_status().items():
+            lines.append(f"- OAuth {key} : {'configuré' if info.get('configured') else 'non configuré'}")
+    except Exception:  # noqa: BLE001
+        pass
+    lignes_paiement = [
+        label
+        for label, var in (
+            ("Stripe", "HORIZON_STRIPE_SECRET_KEY"),
+            ("SasPay", "HORIZON_SASPAY_API_KEY"),
+            ("MoneyFusion", "HORIZON_MONEYFUSION_API_URL"),
+        )
+        if _present(var)
+    ]
+    lines.append(f"- E-mail SMTP : {'configuré' if _present('HORIZON_SMTP_HOST') else 'non configuré'}")
+    lines.append("- Paiement : " + (", ".join(lignes_paiement) if lignes_paiement else "aucun"))
+    lines.append(f"- Génération d'images : {'configurée' if _present('HORIZON_IMAGE_BASE_URL') else 'non configurée'}")
+    lines.append(
+        "- Recherche web : "
+        + ("configurée" if (_present("HORIZON_SEARCH_URL") or _present("HORIZON_BRAVE_SEARCH_KEY")) else "repli DuckDuckGo (sans clé)")
+    )
+    servers = _rows(db, "SELECT name FROM mcp_servers WHERE enabled=1 ORDER BY name LIMIT 15")
+    if servers:
+        lines.append("- Serveurs MCP branchés : " + ", ".join(str(s.get("name") or "?") for s in servers))
+    try:
+        lines.append("- Mains réellement exécutables : " + ", ".join(tool_runtime.executable_tools()))
+    except Exception:  # noqa: BLE001
+        pass
+    return lines
+
+
+def _chats() -> set[str]:
+    from . import telegram
+
+    try:
+        return telegram.allowed_chat_ids()
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def context(db: sqlite3.Connection, *, max_chars: int = 8000) -> str:
     """Bloc « qui nous sommes » + état réel de HORIZON (borné, sans secret)."""
     lines: list[str] = [
         "=== HORIZON CENTRAL AI — QUI NOUS SOMMES (à connaître par cœur) ===",
@@ -94,6 +151,8 @@ def context(db: sqlite3.Connection, *, max_chars: int = 6000) -> str:
             lines.append(
                 f"- {item.get('name')} [{item.get('category') or '?'} / {item.get('method') or '?'}] — {item.get('status') or '?'}"
             )
+
+    lines += _capabilities(db)
 
     counts = {
         table: _count(db, table)
