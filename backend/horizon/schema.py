@@ -762,6 +762,15 @@ MARKETING_360_AGENT_SKILLS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+#: Mains (outils) attribuées aux agents du système MARKETING 360, par agent.
+#: Un agent n'exécute QUE les mains qui lui sont explicitement attribuées.
+#: `tool-mcp` ouvre l'accès aux serveurs MCP branchés — dont le navigateur
+#: Playwright — ce qui permet à l'agent Digital Marketing d'agir sur le web réel
+#: (ouvrir une page, lire, cliquer) « à la demande », sans profil stocké.
+MARKETING_360_AGENT_TOOLS: dict[str, tuple[str, ...]] = {
+    "agent-marketing-360-digital": ("tool-mcp",),
+}
+
 #: Répertoire des fichiers sources du catalogue de skills, classés par catégorie.
 #: Chaque fichier JSON décrit une série de compétences (métadonnées uniquement,
 #: jamais de code exécutable). C'est la source de vérité, versionnée dans le dépôt.
@@ -962,6 +971,19 @@ def _ensure_marketing_360(db: sqlite3.Connection) -> None:
                 db.execute(
                     "INSERT OR IGNORE INTO agent_skills(agent_id,skill_id,created_at) VALUES(?,?,?)",
                     (agent_id, skill_id, stamp),
+                )
+
+    def _tool_exists(tool_id: str) -> bool:
+        return db.execute("SELECT id FROM tools WHERE id=?", (tool_id,)).fetchone() is not None
+
+    # Attribution des mains (outils) : un outil absent du catalogue est ignoré
+    # (aucune erreur). Idempotent : une attribution locale n'est jamais écrasée.
+    for agent_id, tool_ids in MARKETING_360_AGENT_TOOLS.items():
+        for tool_id in tool_ids:
+            if _tool_exists(tool_id):
+                db.execute(
+                    "INSERT OR IGNORE INTO agent_tools(agent_id,tool_id,created_at) VALUES(?,?,?)",
+                    (agent_id, tool_id, stamp),
                 )
 
 
