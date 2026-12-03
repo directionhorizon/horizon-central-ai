@@ -84,8 +84,16 @@ async def fetch_image(url: str) -> str:
     """Récupère une image distante (http/https) et la renvoie en base64."""
     import httpx
 
+    # Un User-Agent explicite est indispensable : beaucoup d'hôtes (Wikimedia,
+    # CDN, sites protégés) refusent la requête par défaut d'httpx (HTTP 403).
+    headers = {
+        "User-Agent": "HORIZON-CENTRAL-AI/1.0 (+https://horizon.mayela-crm.com)",
+        "Accept": "image/*,*/*;q=0.8",
+    }
     try:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=20.0, follow_redirects=True, headers=headers
+        ) as client:
             response = await client.get(url)
     except httpx.HTTPError as error:
         raise VisionError(f"Image injoignable : {url} ({type(error).__name__}).") from error
