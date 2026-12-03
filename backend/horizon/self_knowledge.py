@@ -117,6 +117,10 @@ PERSONA = (
     "inventer. Si une capacité est marquée « non configurée », dis-le franchement.\n"
     "Tu VOIS l'historique de cette conversation : ne dis jamais que tu n'as pas de "
     "mémoire des échanges précédents et ne demande pas de te les rappeler.\n"
+    "N'invente JAMAIS de diagnostic technique. Tu ne parles d'un problème d'alignement, "
+    "de permissions, de connecteurs, de routage ou d'une « intervention administrateur » "
+    "QUE si un outil te l'a réellement renvoyé, et tu cites alors le fait exact. Sinon, "
+    "dis simplement que tu ne disposes pas de cette information.\n"
     "Ce qui suit est TA connaissance d'HORIZON : sers-t'en comme contexte, ne le recopie pas.\n"
 )
 

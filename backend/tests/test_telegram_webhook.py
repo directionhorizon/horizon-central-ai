@@ -178,3 +178,60 @@ def test_tool_horizon_accepte_les_synonymes(client):
             "/api/v1/tools/tool-horizon/run", json={"params": {"action": action}}
         )
         assert response.status_code == 200, (action, response.text)
+
+
+# --- Intégrité du registre : pas de doublons de connecteurs ------------------
+
+
+def test_oauth_reutilise_la_fiche_existante(client):
+    """Reconnecter un fournisseur NE crée PAS de doublon : la fiche est réutilisée."""
+    from horizon.db import connect
+    from horizon.repositories import integrations as integrations_repo
+
+    payload = {
+        "name": "Google (test) (OAuth)",
+        "category": "communication",
+        "method": "oauth2",
+        "status": "connected",
+        "config": {"provider": "google-test"},
+    }
+    with connect() as db:
+        first = integrations_repo.create_integration(db, payload)
+        found = integrations_repo.find_by_provider(db, "google-test")
+        assert found and found["id"] == first["id"]
+        # Une seconde « connexion » met à jour la même fiche.
+        again = integrations_repo.find_by_provider(db, "google-test")
+        integrations_repo.update_integration(db, again["id"], payload)
+        rows = [
+            item
+            for item in integrations_repo.list_integrations(db, include_archived=True)
+            if item.get("config", {}).get("provider") == "google-test"
+        ]
+    assert len(rows) == 1
+
+
+def test_dedupe_oauth_archive_les_doublons(client):
+    """`dedupe_oauth` archive les fiches en double (la plus ancienne est conservée)."""
+    from horizon.db import connect
+    from horizon.repositories import integrations as integrations_repo
+
+    payload = {
+        "name": "Fournisseur (test) (OAuth)",
+        "category": "communication",
+        "method": "oauth2",
+        "status": "connected",
+        "config": {"provider": "doublon-test"},
+    }
+    with connect() as db:
+        first = integrations_repo.create_integration(db, payload)
+        integrations_repo.create_integration(db, payload)   # doublon
+        integrations_repo.create_integration(db, payload)   # doublon
+        archived = integrations_repo.dedupe_oauth(db)
+        actives = [
+            item
+            for item in integrations_repo.list_integrations(db)
+            if item.get("config", {}).get("provider") == "doublon-test"
+        ]
+    assert len(archived) == 2
+    assert len(actives) == 1
+    assert actives[0]["id"] == first["id"]   # la plus ancienne est conservée

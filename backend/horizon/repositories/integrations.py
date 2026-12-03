@@ -195,6 +195,56 @@ def archive_integration(db: sqlite3.Connection, integration_id: str) -> dict[str
     return get_integration(db, integration_id)
 
 
+def find_by_provider(db: sqlite3.Connection, provider: str) -> dict[str, Any] | None:
+    """Fiche OAuth existante pour ce fournisseur (la plus ancienne), ou None.
+
+    Évite les **doublons** à chaque reconnexion : on réutilise la fiche en place
+    au lieu d'en empiler une nouvelle.
+    """
+    wanted = (provider or "").strip().lower()
+    if not wanted:
+        return None
+    rows = db.execute(
+        f"SELECT {FIELDS} FROM integrations WHERE archived=0 AND method='oauth2' "
+        "ORDER BY created_at"
+    ).fetchall()
+    for row in rows:
+        item = _row_to_dict(row) or {}
+        config = item.get("config") or {}
+        if isinstance(config, dict) and str(config.get("provider") or "").lower() == wanted:
+            return item
+    return None
+
+
+def dedupe_oauth(db: sqlite3.Connection) -> list[str]:
+    """Archive les fiches OAuth en double d'un même fournisseur (idempotent).
+
+    La plus ANCIENNE est conservée (identifiant stable) ; les suivantes sont
+    archivées — suppression **logique** : aucune donnée n'est purgée. Renvoie les
+    identifiants archivés. Corrige automatiquement les doublons déjà présents.
+    """
+    seen: set[str] = set()
+    archived: list[str] = []
+    rows = db.execute(
+        "SELECT id, config_json FROM integrations WHERE archived=0 AND method='oauth2' "
+        "ORDER BY created_at"
+    ).fetchall()
+    for row in rows:
+        try:
+            config = json.loads(row["config_json"] or "{}") or {}
+        except ValueError:
+            config = {}
+        provider = str(config.get("provider") or "").strip().lower()
+        if not provider:
+            continue
+        if provider in seen:
+            archive_integration(db, str(row["id"]))
+            archived.append(str(row["id"]))
+        else:
+            seen.add(provider)
+    return archived
+
+
 def record_check(
     db: sqlite3.Connection, integration_id: str, status: str, error: str = ""
 ) -> dict[str, Any] | None:

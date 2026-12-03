@@ -102,20 +102,24 @@ async def oauth_callback(
     label = oauth.PROVIDERS.get(provider, {}).get("label", provider)
     name = entry.get("name") or f"{label} (OAuth)"
     with connect() as db:
-        item = repo.create_integration(
-            db,
-            {
-                "name": name,
-                "category": "communication",
-                "method": "oauth2",
-                "endpoint": "",
-                "status": "connected",
-                "permissions": oauth.PROVIDERS.get(provider, {}).get("scope", ""),
-                "capabilities": "publish",
-                "api_key_env": f"secret:{provider}",
-                "config": {"provider": provider},
-            },
-        )
+        # IDEMPOTENT : on réutilise la fiche existante de ce fournisseur (avant, chaque
+        # reconnexion empilait un DOUBLON). Elle est rafraîchie sur place.
+        payload = {
+            "name": name,
+            "category": "communication",
+            "method": "oauth2",
+            "endpoint": "",
+            "status": "connected",
+            "permissions": oauth.PROVIDERS.get(provider, {}).get("scope", ""),
+            "capabilities": "publish",
+            "api_key_env": f"secret:{provider}",
+            "config": {"provider": provider},
+        }
+        existing = repo.find_by_provider(db, provider)
+        if existing and existing.get("id"):
+            item = repo.update_integration(db, str(existing["id"]), payload) or existing
+        else:
+            item = repo.create_integration(db, payload)
         oauth.store_secret(item["id"], provider, token)
         operations.log(
             db, actor="oauth", action="integration.oauth", target_type="integration",

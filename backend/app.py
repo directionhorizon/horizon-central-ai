@@ -27,6 +27,7 @@ from horizon import scheduler
 from horizon import sync_worker
 from horizon import tool_runtime
 from horizon.auth import auth_enabled
+from horizon.repositories import integrations as integrations_repo
 from horizon.repositories import llm as llm_repo
 from horizon.repositories import operations as operations_repo
 from horizon.routers import core as core_router
@@ -86,6 +87,9 @@ async def lifespan(_: FastAPI):
         # MAYELA reste proprietaire de ses donnees : HORIZON s'y inscrit comme
         # simple lecteur (fiche stable, idempotente, sans secret).
         mayela_feed.sync_registry(db)
+        # Nettoyage idempotent : une seule fiche par fournisseur OAuth (les doublons
+        # hérités sont archivés — suppression logique, rien n'est purgé).
+        integrations_repo.dedupe_oauth(db)
     # Synchronisation automatique : inactif par défaut (HORIZON_SYNC_AUTO=1
     # pour l'activer). Le démarrage n'est jamais bloqué par le réseau.
     worker = asyncio.create_task(sync_worker.run_loop())
