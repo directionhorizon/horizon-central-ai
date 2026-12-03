@@ -1000,6 +1000,94 @@ async def _tiktok(db, params: dict[str, Any]) -> dict[str, Any]:
     return {"action": action, "result": response.json()}
 
 
+@handler("tool-linkedin")
+async def _linkedin(db, params: dict[str, Any]) -> dict[str, Any]:
+    """Page LinkedIn (organisation) via l'API de gestion de communauté.
+
+    Actions :
+    - `organizations` : pages que le compte autorisé administre (découverte de l'URN) ;
+    - `post`          : publier un texte sur une page (`organization` requis) ;
+    - `comments`      : lire les commentaires d'un post (`post_urn` requis) ;
+    - `stats`         : statistiques de partage d'une page (`organization` requis).
+
+    Le jeton OAuth du compte connecté est lu dans l'environnement (jamais saisi
+    à la main, jamais journalisé). Aucune action n'est inventée : un refus de
+    LinkedIn remonte tel quel.
+    """
+    token = _credential(db, params.get("account"), "HORIZON_LINKEDIN_ACCESS_TOKEN", "jeton LinkedIn")
+    action = str(params.get("action") or "organizations").strip().lower()
+    version = str(params.get("version") or "202411").strip()
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-Restli-Protocol-Version": "2.0.0",
+        "Linkedin-Version": version,
+        "Content-Type": "application/json",
+    }
+    rest = "https://api.linkedin.com/rest"
+
+    def _org_urn(value: Any) -> str:
+        raw = str(value or "").strip()
+        if raw.startswith("urn:li:organization:"):
+            return raw
+        if not raw:
+            raise ToolError("Page organisation requise (organization).")
+        return f"urn:li:organization:{raw}"
+
+    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+        if action == "organizations":
+            response = await client.get(
+                f"{rest}/organizationAcls",
+                params={"q": "roleAssignee", "role": "ADMINISTRATOR"},
+                headers=headers,
+            )
+        elif action == "post":
+            text = str(params.get("text") or params.get("commentary") or "").strip()
+            if not text:
+                raise ToolError("Texte du post requis (text).")
+            author = _org_urn(params.get("organization"))
+            body = {
+                "author": author,
+                "commentary": text,
+                "visibility": str(params.get("visibility") or "PUBLIC").upper(),
+                "distribution": {
+                    "feedDistribution": "MAIN_FEED",
+                    "targetEntities": [],
+                    "thirdPartyDistributionChannels": [],
+                },
+                "lifecycleState": "PUBLISHED",
+                "isReshareDisabledByAuthor": False,
+            }
+            response = await client.post(f"{rest}/posts", headers=headers, json=body)
+            if response.status_code >= 400:
+                raise ToolError(f"LinkedIn a refusé la publication (HTTP {response.status_code}).")
+            return {
+                "action": action,
+                "published": True,
+                "author": author,
+                "post_urn": response.headers.get("x-restli-id") or response.headers.get("X-RestLi-Id"),
+            }
+        elif action == "comments":
+            post_urn = str(params.get("post_urn") or "").strip()
+            if not post_urn:
+                raise ToolError("Identifiant du post requis (post_urn).")
+            response = await client.get(
+                f"{rest}/socialActions/{quote(post_urn, safe='')}/comments",
+                headers=headers,
+            )
+        elif action == "stats":
+            org = _org_urn(params.get("organization"))
+            response = await client.get(
+                f"{rest}/organizationalEntityShareStatistics",
+                params={"q": "organizationalEntity", "organizationalEntity": org},
+                headers=headers,
+            )
+        else:
+            raise ToolError("Action LinkedIn inconnue (organizations, post, comments, stats).")
+    if response.status_code >= 400:
+        raise ToolError(f"LinkedIn a refusé la demande (HTTP {response.status_code}).")
+    return {"action": action, "result": response.json()}
+
+
 async def run_tool(
     db,
     tool: dict[str, Any],

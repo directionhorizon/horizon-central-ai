@@ -15,7 +15,7 @@ import secrets
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -61,6 +61,18 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "redirect_env": "HORIZON_TIKTOK_REDIRECT_URI",
         "scope": "user.info.basic,video.publish",
         "scope_env": "HORIZON_TIKTOK_SCOPES",
+    },
+    "linkedin": {
+        "label": "LinkedIn (pages organisation)",
+        "authorize_url": "https://www.linkedin.com/oauth/v2/authorization",
+        "client_id_env": "HORIZON_LINKEDIN_CLIENT_ID",
+        "client_secret_env": "HORIZON_LINKEDIN_CLIENT_SECRET",
+        "redirect_env": "HORIZON_LINKEDIN_REDIRECT_URI",
+        # Community Management API : lire (**r**) et publier (**w**) pour une page
+        # organisation, et gérer ses administrateurs (**rw_organization_admin**).
+        # Les scopes LinkedIn sont séparés par des ESPACES.
+        "scope": "r_organization_social w_organization_social rw_organization_admin",
+        "scope_env": "HORIZON_LINKEDIN_SCOPES",
     },
     "google": {
         "label": "Google (Gmail, Drive, Sheets, Calendar, YouTube)",
@@ -167,7 +179,10 @@ def build_authorize_url(provider: str, state: str) -> str:
         "response_type": "code",
     }
     params.update(cfg.get("extra") or {})
-    return f"{cfg['authorize_url']}?{urlencode(params)}"
+    # `quote_via=quote` : les espaces deviennent %20 (et non +). LinkedIn exige
+    # cette forme pour les scopes séparés par des espaces ; Google/Meta/TikTok
+    # l'acceptent également.
+    return f"{cfg['authorize_url']}?{urlencode(params, quote_via=quote)}"
 
 
 async def exchange_code(provider: str, code: str) -> dict[str, Any]:
@@ -204,6 +219,18 @@ async def exchange_code(provider: str, code: str) -> dict[str, Any]:
                     "grant_type": "authorization_code",
                 },
             )
+        elif provider == "linkedin":
+            response = await client.post(
+                "https://www.linkedin.com/oauth/v2/accessToken",
+                data={
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "redirect_uri": redirect,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
         else:
             response = await client.post(
                 TIKTOK_TOKEN_URL,
@@ -229,8 +256,12 @@ async def exchange_code(provider: str, code: str) -> dict[str, Any]:
     }
 
 
-#: Endpoints de renouvellement (le jeton d'accès expire en ~1 h chez Google).
-TOKEN_ENDPOINTS = {"google": "https://oauth2.googleapis.com/token"}
+#: Endpoints de renouvellement (le jeton d'accès expire en ~1 h chez Google,
+#: ~60 jours chez LinkedIn ; le refresh_token permet un renouvellement silencieux).
+TOKEN_ENDPOINTS = {
+    "google": "https://oauth2.googleapis.com/token",
+    "linkedin": "https://www.linkedin.com/oauth/v2/accessToken",
+}
 
 
 def is_token_expired(secret: dict[str, Any] | None, *, margin_s: int = 120) -> bool:

@@ -16,6 +16,9 @@ APP_VARS = (
     "HORIZON_TIKTOK_CLIENT_KEY",
     "HORIZON_TIKTOK_CLIENT_SECRET",
     "HORIZON_TIKTOK_REDIRECT_URI",
+    "HORIZON_LINKEDIN_CLIENT_ID",
+    "HORIZON_LINKEDIN_CLIENT_SECRET",
+    "HORIZON_LINKEDIN_REDIRECT_URI",
 )
 
 
@@ -56,7 +59,7 @@ def test_providers_listes(client, monkeypatch):
     for name in APP_VARS:
         monkeypatch.delenv(name, raising=False)
     body = client.get("/api/v1/integrations/oauth/providers").json()
-    assert set(body["items"]) == {"meta", "tiktok", "google"}
+    assert set(body["items"]) == {"meta", "tiktok", "google", "linkedin"}
     assert body["items"]["meta"]["configured"] is False
 
 

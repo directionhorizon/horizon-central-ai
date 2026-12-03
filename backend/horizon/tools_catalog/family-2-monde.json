@@ -11,5 +11,6 @@
   {"id": "tool-telegram-bot", "family": "monde", "name": "Bot Telegram", "description": "Envoyer et recevoir des messages via un bot Telegram.", "risk": "medium", "channel": "connector", "status": "planned"},
   {"id": "tool-facebook", "family": "monde", "name": "Facebook", "description": "Publier et interagir sur Facebook via l'API Graph.", "risk": "medium", "channel": "connector", "status": "planned"},
   {"id": "tool-instagram", "family": "monde", "name": "Instagram", "description": "Publier et interagir sur Instagram via l'API Graph.", "risk": "medium", "channel": "connector", "status": "planned"},
-  {"id": "tool-tiktok", "family": "monde", "name": "TikTok", "description": "Publier et interagir sur TikTok via l'API Content Posting.", "risk": "medium", "channel": "connector", "status": "planned"}
+  {"id": "tool-tiktok", "family": "monde", "name": "TikTok", "description": "Publier et interagir sur TikTok via l'API Content Posting.", "risk": "medium", "channel": "connector", "status": "planned"},
+  {"id": "tool-linkedin", "family": "monde", "name": "LinkedIn", "description": "Gérer une page LinkedIn (organisation) : publier, lire les commentaires, statistiques.", "risk": "medium", "channel": "connector", "status": "planned"}
 ]
