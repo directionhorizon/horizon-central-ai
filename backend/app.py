@@ -274,6 +274,19 @@ def capabilities():
         ).fetchone()["n"]
         mission_count = db.execute("SELECT COUNT(*) AS n FROM missions").fetchone()["n"]
 
+    # État RÉEL de la couche Google Workspace Interne (aucun secret exposé) : ainsi
+    # l'interface dit la vérité au lieu d'afficher un état figé dans le code.
+    etat_google = google_workspace.config_status()
+    if etat_google["active"]:
+        detail_google = f"Mode {etat_google['mode']}"
+        if etat_google["domaine"]:
+            detail_google += f", domaine {etat_google['domaine']}"
+        if etat_google["utilisateur_incarne"]:
+            detail_google += f", incarnation {etat_google['utilisateur_incarne']}"
+        detail_google += "."
+    else:
+        detail_google = "Non configuré (mode simulation) — docs/google-workspace-integration.md."
+
     if available:
         llm_status, llm_detail = "available", f"{len(available)} fournisseur(s) vérifié(s)."
         llm_verified = available[0].get("last_checked_at")
@@ -290,7 +303,12 @@ def capabilities():
             {"id": "core.orchestrators", "status": "available" if orchestrator_count else "not_configured", "verified_at": now(), "detail": f"{orchestrator_count} orchestrateur(s) actif(s)."},
             {"id": "core.missions", "status": "available", "verified_at": now(), "detail": f"{mission_count} mission(s) enregistrée(s)."},
             {"id": "llm.default", "status": llm_status, "verified_at": llm_verified, "detail": llm_detail},
-            {"id": "memory.google_drive", "status": "not_configured", "verified_at": None, "detail": "Connecteur non raccordé."},
+            {
+                "id": "memory.google_drive",
+                "status": "available" if etat_google["active"] else "not_configured",
+                "verified_at": now() if etat_google["active"] else None,
+                "detail": detail_google,
+            },
             {"id": "repository.github", "status": "not_configured", "verified_at": None, "detail": "Synchronisation non raccordée."},
             {"id": "system.metrics", "status": "available", "verified_at": now(), "detail": "Sonde Windows réelle (ctypes + shutil)."},
         ]
