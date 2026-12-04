@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sqlite3
 import uuid
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from horizon import channels as channels_repo
 from horizon import conversation
+from horizon import google_workspace
 from horizon import llm as llm_adapter
 from horizon import mayela_feed
 from horizon import mcp_client
@@ -44,6 +46,7 @@ from horizon.routers import (
 from horizon.schema import run_migrations
 
 load_dotenv()
+log = logging.getLogger("horizon.app")
 DB_PATH = Path(os.getenv("HORIZON_DATABASE_PATH", "./data/horizon.db")).expanduser()
 ORIGINS = [x.strip() for x in os.getenv(
     "HORIZON_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
@@ -98,6 +101,11 @@ async def lifespan(_: FastAPI):
         integrations_repo.dedupe_oauth(db)
         # Bouches autorisées : amorçage unique (les réglages en base ne sont jamais écrasés).
         channels_repo.seed(db)
+    # Couche Google Workspace INTERNE : contrôle NON bloquant. Le serveur démarre
+    # même si la brique Google n'est pas encore activée (mode simulation). Aucun
+    # secret n'est journalisé — seulement un état lisible, une fois au démarrage.
+    for avertissement in google_workspace.validate_config()["avertissements"]:
+        log.warning("google-workspace : %s", avertissement)
     # Synchronisation automatique : inactif par défaut (HORIZON_SYNC_AUTO=1
     # pour l'activer). Le démarrage n'est jamais bloqué par le réseau.
     worker = asyncio.create_task(sync_worker.run_loop())

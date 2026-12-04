@@ -1,9 +1,12 @@
 """Accès Google hors consentement : compte de service et clé d'API.
 
-Trois preuves, sans aucun réseau :
+Cinq preuves, sans aucun réseau :
 - le JWT est un vrai RS256, **vérifié** avec la clé publique correspondante ;
 - les erreurs sont explicites quand rien n'est configuré (aucun secret exposé) ;
-- le jeton est mis en cache : deux appels rapprochés ne font qu'un échange.
+- le jeton est mis en cache : deux appels rapprochés ne font qu'un échange ;
+- la **délégation domain-wide** pose ``sub`` (l'utilisateur incarné) — et chaque
+  incarnation obtient son **propre** jeton ;
+- une limite de débit (**429**) déclenche une reprise bornée, puis une erreur claire.
 """
 from __future__ import annotations
 
@@ -96,6 +99,8 @@ class _FauxClient:
 
     appels: list[dict] = []
     reponse = _FauxReponse({"access_token": "jeton-sa", "expires_in": 3600})
+    # Réponses servies dans l'ordre (pour simuler une limite de débit puis un succès).
+    file_reponses: list = []
 
     def __init__(self, **_kwargs):
         pass
@@ -120,6 +125,8 @@ class _FauxClient:
                 "content": content,
             }
         )
+        if _FauxClient.file_reponses:
+            return _FauxClient.file_reponses.pop(0)
         return _FauxClient.reponse
 
 
@@ -136,6 +143,7 @@ def compte_de_service(monkeypatch):
     monkeypatch.setattr(google_cloud.httpx, "AsyncClient", _FauxClient)
     google_cloud._TOKEN_CACHE.clear()
     _FauxClient.appels = []
+    _FauxClient.file_reponses = []
     _FauxClient.reponse = _FauxReponse({"access_token": "jeton-sa", "expires_in": 3600})
     return infos
 
@@ -192,3 +200,87 @@ def test_cloud_request_par_cle_d_api_et_erreur_si_absente(monkeypatch):
     appel = _FauxClient.appels[-1]
     assert appel["params"]["key"] == "cle-publique"
     assert "Authorization" not in appel["headers"]
+
+
+def test_impersonate_user_et_statut(monkeypatch):
+    """L'utilisateur incarné est lu depuis l'environnement et exposé sans secret."""
+    monkeypatch.delenv("HORIZON_GOOGLE_IMPERSONATE_USER", raising=False)
+    assert google_cloud.impersonate_user() == ""
+    monkeypatch.setenv("HORIZON_GOOGLE_IMPERSONATE_USER", "contact@exemple.com")
+    assert google_cloud.impersonate_user() == "contact@exemple.com"
+    assert google_cloud.cloud_status()["utilisateur_incarne"] == "contact@exemple.com"
+
+
+def _claims_du_dernier_echange() -> dict:
+    echange = [appel for appel in _FauxClient.appels if appel["methode"] == "POST"][-1]
+    return json.loads(_decode(echange["data"]["assertion"].split(".")[1]))
+
+
+def test_le_jeton_incarne_l_utilisateur_du_domaine(compte_de_service, monkeypatch):
+    """Délégation domain-wide : le JWT porte ``sub`` = utilisateur incarné."""
+    monkeypatch.setenv("HORIZON_GOOGLE_IMPERSONATE_USER", "contact@exemple.com")
+    google_cloud._TOKEN_CACHE.clear()
+    asyncio.run(google_cloud.service_account_token(["scope-a"]))
+    claims = _claims_du_dernier_echange()
+    assert claims["sub"] == "contact@exemple.com"
+    assert claims["iss"] == compte_de_service["client_email"]
+
+
+def test_sans_delegation_le_jeton_ne_porte_pas_de_sub(compte_de_service, monkeypatch):
+    monkeypatch.delenv("HORIZON_GOOGLE_IMPERSONATE_USER", raising=False)
+    google_cloud._TOKEN_CACHE.clear()
+    asyncio.run(google_cloud.service_account_token(["scope-a"]))
+    assert "sub" not in _claims_du_dernier_echange()
+
+
+def test_deux_incarnations_ne_partagent_pas_le_jeton(compte_de_service, monkeypatch):
+    monkeypatch.setattr(google_cloud, "BACKOFF_BASE_S", 0.0)
+    google_cloud._TOKEN_CACHE.clear()
+    monkeypatch.setenv("HORIZON_GOOGLE_IMPERSONATE_USER", "a@exemple.com")
+    asyncio.run(google_cloud.service_account_token(["scope-a"]))
+    monkeypatch.setenv("HORIZON_GOOGLE_IMPERSONATE_USER", "b@exemple.com")
+    asyncio.run(google_cloud.service_account_token(["scope-a"]))
+    echanges = [appel for appel in _FauxClient.appels if appel["methode"] == "POST"]
+    assert len(echanges) == 2, "chaque incarnation doit obtenir son propre jeton"
+
+
+def test_delai_de_reprise_respecte_retry_after():
+    avec_entete = _FauxReponse({}, status=429)
+    avec_entete.headers = {"retry-after": "3"}
+    assert google_cloud._retry_apres_429(avec_entete, 0) == 3.0
+    borne = _FauxReponse({}, status=429)
+    borne.headers = {"retry-after": "600"}
+    assert google_cloud._retry_apres_429(borne, 0) == 30.0
+    sans_entete = _FauxReponse({}, status=429)
+    assert google_cloud._retry_apres_429(sans_entete, 0) == google_cloud.BACKOFF_BASE_S
+    assert google_cloud._retry_apres_429(sans_entete, 9) == google_cloud.BACKOFF_MAX_S
+
+
+def test_cloud_request_reessaie_apres_une_limite_de_debit(compte_de_service, monkeypatch):
+    """Deux 429 puis un succès : l'appel aboutit sans intervention."""
+    monkeypatch.setattr(google_cloud, "BACKOFF_BASE_S", 0.0)
+    _FauxClient.file_reponses = [
+        _FauxReponse({}, status=429),
+        _FauxReponse({}, status=429),
+        _FauxReponse({"ok": True}),
+    ]
+    charge = asyncio.run(
+        google_cloud.cloud_request("https://exemple.test", path="x", scopes=["s"])
+    )
+    assert charge == {"ok": True}
+    appels_api = [appel for appel in _FauxClient.appels if appel["methode"] == "GET"]
+    assert len(appels_api) == 3, "deux 429 puis un succès : trois appels à l'API"
+
+
+def test_limite_de_debit_persistante_donne_une_erreur_claire(compte_de_service, monkeypatch):
+    monkeypatch.setattr(google_cloud, "BACKOFF_BASE_S", 0.0)
+    _FauxClient.file_reponses = [
+        _FauxReponse({}, status=429) for _ in range(google_cloud.MAX_TENTATIVES)
+    ]
+    with pytest.raises(google_cloud.GoogleCloudError) as erreur:
+        asyncio.run(
+            google_cloud.cloud_request("https://exemple.test", path="x", scopes=["s"])
+        )
+    assert "429" in str(erreur.value)
+    appels_api = [appel for appel in _FauxClient.appels if appel["methode"] == "GET"]
+    assert len(appels_api) == google_cloud.MAX_TENTATIVES

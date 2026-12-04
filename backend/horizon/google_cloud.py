@@ -15,12 +15,16 @@ Configuration (variables d'environnement du serveur, jamais dans le dépôt) :
 - ``HORIZON_GOOGLE_SA_JSON``    le même JSON en une ligne (alternative au fichier)
 - ``HORIZON_GOOGLE_API_KEY``    clé d'API (API publiques : YouTube, Maps…)
 - ``HORIZON_GOOGLE_CLOUD_PROJECT``  projet Google Cloud (Document AI, FCM)
+- ``HORIZON_GOOGLE_IMPERSONATE_USER``  adresse Workspace à incarner (délégation
+  domain-wide). Sans elle, le compte de service agit pour son propre compte et
+  n'atteint que les ressources **partagées avec son adresse**.
 
 Aucun secret n'est journalisé. Les jetons sont mis en cache jusqu'à leur
 expiration (1 h côté Google), avec une marge de renouvellement de 60 secondes.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -32,6 +36,11 @@ import httpx
 
 DEFAULT_TIMEOUT = 30.0
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+# Limite de débit (HTTP 429) : on réessaie quelques fois avec une attente bornée.
+MAX_TENTATIVES = 3
+BACKOFF_BASE_S = 1.0
+BACKOFF_MAX_S = 8.0
 
 # Jetons de compte de service en cache : {portées triées: {"token", "expires_at"}}
 _TOKEN_CACHE: dict[str, dict[str, Any]] = {}
@@ -89,6 +98,18 @@ def api_key() -> str:
     return _env("HORIZON_GOOGLE_API_KEY")
 
 
+def impersonate_user() -> str:
+    """Adresse Workspace incarnée par le compte de service (délégation domain-wide).
+
+    Renseigner ``HORIZON_GOOGLE_IMPERSONATE_USER`` (ex. ``contact@exemple.com``)
+    fait agir le compte de service **au nom de cet utilisateur du domaine** — c'est
+    la délégation domain-wide, autorisée **une fois** dans la console Admin Google
+    Workspace. Sans cette variable, le compte de service ne voit que les ressources
+    qui lui ont été explicitement partagées.
+    """
+    return _env("HORIZON_GOOGLE_IMPERSONATE_USER")
+
+
 def cloud_status() -> dict[str, Any]:
     """Ce qui est réellement configuré — pour que l'interface dise la vérité."""
     adresse = ""
@@ -104,11 +125,28 @@ def cloud_status() -> dict[str, Any]:
         "adresse_compte_de_service": adresse,
         "cle_api": bool(api_key()),
         "projet": project_id(),
+        "utilisateur_incarne": impersonate_user(),
     }
 
 
 def _b64(donnees: bytes) -> str:
     return base64.urlsafe_b64encode(donnees).decode("ascii").rstrip("=")
+
+
+def _retry_apres_429(response: httpx.Response, tentative: int) -> float:
+    """Attente avant nouvelle tentative après une limite de débit (HTTP 429).
+
+    L'en-tête ``Retry-After`` de Google est respecté s'il est présent (borné à
+    30 s) ; sinon on applique un backoff exponentiel borné (1 s, 2 s, 4 s… plafonné
+    à ``BACKOFF_MAX_S``). Aucun secret n'entre ici.
+    """
+    brut = (response.headers.get("retry-after") or "").strip()
+    if brut:
+        try:
+            return max(0.0, min(float(brut), 30.0))
+        except ValueError:
+            pass
+    return min(BACKOFF_BASE_S * (2**tentative), BACKOFF_MAX_S)
 
 
 def sign_jwt(claims: dict[str, Any], private_key_pem: str) -> str:
@@ -140,18 +178,25 @@ async def service_account_token(scopes: list[str], *, now: float | None = None) 
         )
     info = service_account_info()
     instant = time.time() if now is None else now
-    cle_cache = " ".join(sorted(scopes))
+    portee = " ".join(sorted(scopes))
+    incarnation = impersonate_user()
+    # L'incarnation fait partie de la clé de cache : deux utilisateurs incarnés
+    # portant les mêmes portées ne doivent JAMAIS partager le même jeton.
+    cle_cache = f"{incarnation}|{portee}" if incarnation else portee
     en_cache = _TOKEN_CACHE.get(cle_cache)
     if en_cache and float(en_cache["expires_at"]) - 60 > instant:
         return str(en_cache["token"])
 
     claims = {
         "iss": info["client_email"],
-        "scope": cle_cache,
+        "scope": portee,
         "aud": TOKEN_URL,
         "iat": int(instant),
         "exp": int(instant) + 3600,
     }
+    if incarnation:
+        # Délégation domain-wide : Google échange le jeton AU NOM de cet utilisateur.
+        claims["sub"] = incarnation
     assertion = sign_jwt(claims, str(info["private_key"]))
     try:
         async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
@@ -218,15 +263,27 @@ async def cloud_request(
         corps = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     try:
         async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-            response = await client.request(
-                method.upper(),
-                url,
-                params=requete or None,
-                headers=entetes,
-                content=corps,
-            )
+            for tentative in range(MAX_TENTATIVES):
+                response = await client.request(
+                    method.upper(),
+                    url,
+                    params=requete or None,
+                    headers=entetes,
+                    content=corps,
+                )
+                # Limite de débit : nouvelle tentative (le client est réutilisé,
+                # donc la connexion TLS n'est pas rétablie à chaque essai).
+                if response.status_code == 429 and tentative < MAX_TENTATIVES - 1:
+                    await asyncio.sleep(_retry_apres_429(response, tentative))
+                    continue
+                break
     except httpx.HTTPError as error:
         raise GoogleCloudError(f"Google injoignable ({type(error).__name__}).") from error
+    if response.status_code == 429:
+        raise GoogleCloudError(
+            "Google limite le débit (HTTP 429) malgré les nouvelles tentatives : "
+            "réessayez dans quelques instants ou réduisez la cadence."
+        )
     if response.status_code in (401, 403):
         adresse = cloud_status()["adresse_compte_de_service"] or "non configurée"
         raise GoogleCloudError(
