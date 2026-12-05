@@ -77,6 +77,11 @@ def _ip_interne(ip: ipaddress._BaseAddress) -> bool:
     )
 
 
+def _resoudre(nom: str) -> list[str]:
+    """Résolution DNS d'un nom d'hôte — point d'injection **unique** pour les tests."""
+    return [info[4][0] for info in socket.getaddrinfo(nom, None)]
+
+
 def _adresse_interne(hote: str) -> bool:
     """Vrai si l'hôte est (ou résout vers) une adresse interne/privée.
 
@@ -95,7 +100,7 @@ def _adresse_interne(hote: str) -> bool:
     except ValueError:
         pass
     try:
-        adresses = [info[4][0] for info in socket.getaddrinfo(nom, None)]
+        adresses = _resoudre(nom)
     except (socket.gaierror, UnicodeError, OSError):
         return True  # nom non résolvable : on refuse par prudence
     for brute in adresses:
@@ -139,22 +144,33 @@ def _texte_depuis_html(html: str) -> tuple[str, str]:
     return titre, re.sub(r"\s+", " ", texte).strip()
 
 
+def _client():
+    """Client HTTP de la lecture en ligne — point d'injection **unique**.
+
+    Les tests remplacent CETTE fonction, jamais le module ``httpx`` global : un
+    patch global casserait l'appel au modèle qui suit dans le même test
+    (``llm.py`` utilise aussi ``httpx.AsyncClient``). Leçon apprise en CI.
+    """
+    import httpx
+
+    return httpx.AsyncClient(
+        timeout=TIMEOUT_S,
+        follow_redirects=True,
+        max_redirects=MAX_REDIRECTIONS,
+        headers={
+            "User-Agent": "HORIZON-CENTRAL-AI/1.0 (+https://horizon.mayela-crm.com)",
+            "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
+        },
+    )
+
+
 async def lire_page(url: str) -> dict[str, Any]:
     """Lit une page : contrôles, téléchargement borné, texte exploitable."""
     import httpx
 
     propre = verifier(url)
-    entetes = {
-        "User-Agent": "HORIZON-CENTRAL-AI/1.0 (+https://horizon.mayela-crm.com)",
-        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
-    }
     try:
-        async with httpx.AsyncClient(
-            timeout=TIMEOUT_S,
-            follow_redirects=True,
-            max_redirects=MAX_REDIRECTIONS,
-            headers=entetes,
-        ) as client:
+        async with _client() as client:
             reponse = await client.get(propre)
     except httpx.HTTPError as error:
         raise WebLinkError(f"Page injoignable ({type(error).__name__}).") from error

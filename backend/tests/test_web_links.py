@@ -13,7 +13,6 @@ import asyncio
 import base64
 import io
 
-import httpx
 import pytest
 
 from horizon import extraction, web_links
@@ -62,13 +61,14 @@ class _Client:
 
 @pytest.fixture()
 def http_simule(monkeypatch):
-    """Remplace le client HTTP et la résolution DNS par des doubles."""
-    monkeypatch.setattr(httpx, "AsyncClient", _Client)
-    monkeypatch.setattr(
-        web_links.socket,
-        "getaddrinfo",
-        lambda host, port, *a, **k: [(2, 1, 6, "", ("93.184.216.34", 0))],  # IP publique
-    )
+    """Remplace, **dans web_links uniquement**, le client HTTP et la résolution DNS.
+
+    On ne patche JAMAIS ``httpx`` globalement : l'appel au modèle qui suit dans le
+    même test utilise aussi ``httpx.AsyncClient`` — c'est exactement ce qui a fait
+    échouer la CI (`AttributeError: '_Client' object has no attribute 'post'`).
+    """
+    monkeypatch.setattr(web_links, "_client", lambda: _Client())
+    monkeypatch.setattr(web_links, "_resoudre", lambda _nom: ["93.184.216.34"])  # IP publique
     _Client.reponses = []
     _Client.urls = []
     return _Client
@@ -77,11 +77,25 @@ def http_simule(monkeypatch):
 @pytest.fixture()
 def dns_prive(monkeypatch):
     """Résout tout nom d'hôte vers le réseau privé : simule un document piégé."""
-    monkeypatch.setattr(
-        web_links.socket,
-        "getaddrinfo",
-        lambda host, port, *a, **k: [(2, 1, 6, "", ("10.0.0.5", 0))],
-    )
+    monkeypatch.setattr(web_links, "_resoudre", lambda _nom: ["10.0.0.5"])
+
+
+@pytest.fixture()
+def modele_simule(monkeypatch):
+    """Le modèle est simulé : ces tests ne dépendent d'aucun fournisseur configuré."""
+    from horizon import llm
+
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
+        return {
+            "content": "ok",
+            "tool_calls": [],
+            "model": model or "m",
+            "provider_id": row.get("id"),
+            "provider_name": row.get("name"),
+            "usage": {},
+        }
+
+    monkeypatch.setattr(llm, "chat", _chat)
 
 
 # --- Reconnaissance des URL --------------------------------------------------
@@ -263,7 +277,7 @@ def test_extract_pdf_remonte_les_liens_des_annotations():
     assert "1 lien(s) web détecté(s)" in resultat["detail"]
 
 
-def test_bout_en_bout_un_pdf_avec_lien_est_lu(client, http_simule):
+def test_bout_en_bout_un_pdf_avec_lien_est_lu(client, http_simule, modele_simule):
     """Le cas demandé : le PDF ne contient qu'un LIEN, et HORIZON lit la page."""
     pdf = _pdf_avec_lien("https://exemple.test/rapport-annuel")
     sid = client.post("/api/v1/sessions", json={"title": "PDF lien"}).json()["id"]
@@ -283,7 +297,10 @@ def test_bout_en_bout_un_pdf_avec_lien_est_lu(client, http_simule):
         },
     )
     assert response.status_code == 202, response.text
-    piece = response.json()["message"]["attachments"][0]
+    # La source de vérité est l'HISTORIQUE (comme l'interface, qui le relit après envoi).
+    detail = client.get(f"/api/v1/sessions/{sid}").json()
+    utilisateur = next(item for item in detail["messages"] if item["role"] == "user")
+    piece = utilisateur["attachments"][0]
     assert piece["links"], "le lien du PDF doit être remonté"
     assert piece["links"][0]["url"] == "https://exemple.test/rapport-annuel"
     assert piece["links"][0]["statut"] == 200
@@ -294,7 +311,7 @@ def test_bout_en_bout_un_pdf_avec_lien_est_lu(client, http_simule):
     assert items, "le texte lu en ligne doit être versé dans la mémoire"
 
 
-def test_bout_en_bout_un_pdf_piege_est_bloque(client, http_simule):
+def test_bout_en_bout_un_pdf_piege_est_bloque(client, http_simule, modele_simule):
     """Un PDF qui pointe vers l'intérieur du serveur ne déclenche AUCUN appel."""
     pdf = _pdf_avec_lien("http://127.0.0.1:8000/api/v1/projects")
     sid = client.post("/api/v1/sessions", json={"title": "PDF piégé"}).json()["id"]
@@ -314,7 +331,9 @@ def test_bout_en_bout_un_pdf_piege_est_bloque(client, http_simule):
         },
     )
     assert response.status_code == 202, response.text
-    piece = response.json()["message"]["attachments"][0]
+    detail = client.get(f"/api/v1/sessions/{sid}").json()
+    utilisateur = next(item for item in detail["messages"] if item["role"] == "user")
+    piece = utilisateur["attachments"][0]
     assert piece["links"][0]["statut"] is None
     assert "interne" in piece["links"][0]["detail"]
     assert http_simule.urls == [], "aucune requête ne doit partir vers l'interne"

@@ -144,7 +144,9 @@ def test_bout_en_bout_un_pdf_joint_devient_lisible_et_recherchable(client):
         },
     )
     assert response.status_code == 202, response.text
-    piece = response.json()["message"]["attachments"][0]
+    # L'historique fait foi : le message renvoyé par l'API est celui de l'assistant.
+    detail = client.get(f"/api/v1/sessions/{sid}").json()
+    piece = next(item for item in detail["messages"] if item["role"] == "user")["attachments"][0]
     assert piece["extract"] == "pdf:pypdf"
     assert piece["document_id"], "le texte du PDF doit être indexé"
     items = client.get("/api/v1/documents", params={"q": "Bonjour HORIZON OCR"}).json()["items"]
@@ -302,7 +304,8 @@ def test_bout_en_bout_un_docx_joint_devient_lisible(client):
         },
     )
     assert response.status_code == 202, response.text
-    piece = response.json()["message"]["attachments"][0]
+    detail = client.get(f"/api/v1/sessions/{sid}").json()
+    piece = next(item for item in detail["messages"] if item["role"] == "user")["attachments"][0]
     assert piece["extract"] == "docx:xml"
     assert piece["document_id"], "le texte du DOCX doit être indexé"
     items = client.get("/api/v1/documents", params={"q": "Politique interne HORIZON"}).json()["items"]
@@ -322,7 +325,8 @@ def test_bout_en_bout_un_xlsx_joint_devient_lisible(client):
         },
     )
     assert response.status_code == 202, response.text
-    piece = response.json()["message"]["attachments"][0]
+    detail = client.get(f"/api/v1/sessions/{sid}").json()
+    piece = next(item for item in detail["messages"] if item["role"] == "user")["attachments"][0]
     assert piece["extract"] == "xlsx:xml"
     items = client.get("/api/v1/documents", params={"q": "Article"}).json()["items"]
     assert items, "le contenu du XLSX doit être recherchable"
