@@ -116,6 +116,56 @@ def test_urls_dans_texte_sans_url():
     assert web_links.urls_dans_texte("aucun lien ici") == []
 
 
+def test_urls_sans_schema_sont_reconnues_et_completees():
+    """Défaut réel : un catalogue écrit `www.exemple.com/…`, sans `https://`.
+
+    Ces liens étaient **purement invisibles** — le modèle ne voyait que les
+    intitulés des formations, jamais les adresses. Le schéma manquant est ajouté
+    pour que la lecture en ligne fonctionne.
+    """
+    assert web_links.urls_dans_texte("Voir www.exemple.com/formation") == [
+        "https://www.exemple.com/formation",
+    ]
+    assert web_links.urls_dans_texte("Inscription sur exemple.com/formation") == [
+        "https://exemple.com/formation",
+    ]
+    assert web_links.urls_dans_texte("Contact : www.exemple.co.uk/contact") == [
+        "https://www.exemple.co.uk/contact",
+    ]
+    # `www.` sans chemin reste un site : on l'accepte.
+    assert web_links.urls_dans_texte("www.exemple.com") == ["https://www.exemple.com"]
+
+
+def test_url_coupee_par_la_mise_en_page_est_recollée():
+    """Un PDF coupe souvent une URL : « …/formation- » puis un saut de ligne."""
+    texte = "Programme : https://exemple.test/formation-\ngratuite-et-certifiante"
+    assert web_links.urls_dans_texte(texte) == [
+        "https://exemple.test/formation-gratuite-et-certifiante",
+    ]
+
+
+def test_aucun_faux_positif_sur_du_texte_ordinaire():
+    """Ouvrir la détection aux URL sans schéma ne doit PAS transformer tout en lien.
+
+    Sans liste blanche d'extensions, « rapport.pdf », « version.fr » ou
+    « M. Dupont/France » deviendraient des sites à télécharger — du bruit, et des
+    requêtes inutiles vers l'extérieur.
+    """
+    for texte in (
+        "Le rapport.pdf est prêt",
+        "La version.fr du logiciel",
+        "M. Dupont/France",
+        "Le dossier 2024/2025",
+        "Fichier script.php en erreur",
+    ):
+        assert web_links.urls_dans_texte(texte) == [], texte
+
+
+def test_le_plafond_de_liens_laisse_passer_un_catalogue():
+    """Un catalogue de formations dépasse 3 liens : le plafond ne doit pas l'amputer."""
+    assert web_links.MAX_LIENS >= 8
+
+
 # --- Garde-fous SSRF ---------------------------------------------------------
 
 

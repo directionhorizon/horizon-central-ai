@@ -18,6 +18,7 @@ source qui n'est pas forcément digne de confiance :
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import os
 import re
@@ -26,7 +27,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 #: Nombre maximum de liens lus par pièce jointe (borne la latence).
-MAX_LIENS = 3
+#: Un catalogue de formations en contient facilement une dizaine : plafonner à 3
+#: laissait la majorité de côté — et l'utilisateur ne le savait pas.
+MAX_LIENS = 8
 #: Délai maximum par page.
 TIMEOUT_S = 12.0
 #: Taille maximum téléchargée par page (le corps au-delà est ignoré).
@@ -38,7 +41,36 @@ MAX_REDIRECTIONS = 3
 #: Interrupteur : mettre « 0 » pour désactiver toute lecture en ligne.
 ENV_SWITCH = "HORIZON_ATTACHMENT_LINKS"
 
-URL_RE = re.compile(r"https?://[^\s<>\"'()\[\]{}|\\^`]+", re.IGNORECASE)
+#: Extensions réellement rencontrées dans les liens. Cette liste blanche évite les
+#: faux positifs du genre « M. Dupont/France » ou « rapport.pdf ».
+TLD_CONNUS = (
+    "com|org|net|edu|gov|int|info|biz|name|pro|online|site|shop|store|tech|cloud|"
+    "app|dev|ai|io|xyz|eu|fr|be|ch|lu|ca|us|uk|de|es|it|nl|pt|ie|at|se|no|dk|fi|"
+    "pl|cz|ro|gr|tr|ru|ua|br|mx|ar|cl|co|au|nz|jp|cn|in|kr|sg|hk|za|ma|tn|dz|eg|"
+    "sn|ci|cm|ga"
+)
+
+#: Corps commun : tout sauf un espace ou un délimiteur de balise/ponctuation.
+_FIN = r"[^\s<>\"'()\[\]{}|\\^`]*"
+_SCHEMA = rf"https?://{_FIN}"
+#: URL **sans schéma**, telles qu'on les écrit dans une brochure. Volontairement
+#: restrictif : `www.` (toujours sûr) ou un domaine dont l'extension est connue
+#: **suivi d'un chemin** — sans chemin, « rapport.pdf » ou « version.fr » seraient
+#: pris pour des sites.
+_SANS_SCHEMA = (
+    rf"\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-])+{_FIN}"
+    rf"|\b(?:[A-Za-z0-9-]+\.)+(?:{TLD_CONNUS})/{_FIN}"
+)
+
+URL_RE = re.compile(_SCHEMA, re.IGNORECASE)
+URL_SANS_SCHEMA_RE = re.compile(_SANS_SCHEMA, re.IGNORECASE)
+#: Les deux écritures dans UNE passe : l'ordre du document est donc respecté,
+#: ce qui compte puisque seuls les premiers liens sont lus.
+URL_TOUTES_RE = re.compile(rf"(?:{_SCHEMA})|(?:{_SANS_SCHEMA})", re.IGNORECASE)
+
+#: Un lien coupé par la mise en page PDF : « …/formation- », un saut de ligne,
+#: puis « gratuite ». On recolle AVANT toute détection (sinon l'URL est tronquée).
+_COUPURE_RE = re.compile(rf"({_SCHEMA}[^\s<>\"'()\[\]{{}}|\\^`]*[/-])[ \t]*\n[ \t]*([A-Za-z0-9._~%/-]+)")
 
 
 class WebLinkError(RuntimeError):
@@ -55,11 +87,33 @@ def _nettoyer(url: str) -> str:
     return (url or "").strip().rstrip(".,;:!?)\u00bb\"'")
 
 
+def _normaliser(url: str) -> str:
+    """Complète le schéma manquant : « www.exemple.com » → « https://www.exemple.com »."""
+    propre = _nettoyer(url)
+    if not propre:
+        return ""
+    if not re.match(r"https?://", propre, re.IGNORECASE):
+        propre = "https://" + propre.lstrip("/")
+    return propre
+
+
 def urls_dans_texte(texte: str) -> list[str]:
-    """URL http(s) trouvées dans un texte libre, dans l'ordre et sans doublon."""
+    """URL d'un texte libre, dans l'ordre du document et sans doublon.
+
+    Deux écritures sont reconnues :
+
+    - **avec schéma** — ``https://exemple.com/formation`` ;
+    - **sans schéma** — ``www.exemple.com/formation`` ou ``exemple.com/formation``.
+
+    La seconde est indispensable : une brochure ou un catalogue de formations écrit
+    rarement ``https://`` devant chaque adresse. Sans elle, ces liens étaient
+    purement invisibles — le modèle ne voyait que les intitulés, jamais les URL.
+    Le schéma manquant est ajouté pour que la lecture en ligne fonctionne.
+    """
+    source = _COUPURE_RE.sub(r"\1\2", texte or "")
     vues: list[str] = []
-    for brut in URL_RE.findall(texte or ""):
-        candidat = _nettoyer(brut)
+    for brut in URL_TOUTES_RE.findall(source):
+        candidat = _normaliser(brut)
         if candidat and candidat not in vues:
             vues.append(candidat)
     return vues
@@ -204,12 +258,28 @@ async def lire_page(url: str) -> dict[str, Any]:
     }
 
 
+async def _lire_une(url: str) -> dict[str, Any]:
+    """Lit une page et renvoie TOUJOURS une entrée — jamais d'exception qui remonte."""
+    try:
+        page = await lire_page(url)
+        page["detail"] = "lu" + (" (tronqué)" if page.get("tronque") else "")
+        return page
+    except WebLinkError as error:
+        return {"url": url, "statut": None, "texte": "", "detail": str(error)}
+
+
 async def lire_liens(urls: list[str]) -> list[dict[str, Any]]:
-    """Lit une liste d'URL (au plus ``MAX_LIENS``).
+    """Lit une liste d'URL (au plus ``MAX_LIENS``), **en parallèle**.
+
+    En parallèle, parce que 8 pages lues l'une après l'autre pourraient coûter
+    jusqu'à 8 × ``TIMEOUT_S`` : la latence de l'envoi deviendrait inacceptable.
+    Ici la durée totale reste celle de la page la plus lente, pas leur somme —
+    c'est ce qui rend un plafond plus élevé supportable.
 
     Un échec sur une page **n'empêche jamais** les autres : il devient une entrée
     avec son motif. Rien n'est inventé, rien n'est bloquant.
     """
+    retenues = list(urls)[:MAX_LIENS]
     if not est_active():
         return [
             {
@@ -218,17 +288,9 @@ async def lire_liens(urls: list[str]) -> list[dict[str, Any]]:
                 "texte": "",
                 "detail": f"lecture en ligne désactivée ({ENV_SWITCH}=0)",
             }
-            for url in list(urls)[:MAX_LIENS]
+            for url in retenues
         ]
-    resultats: list[dict[str, Any]] = []
-    for url in list(urls)[:MAX_LIENS]:
-        try:
-            page = await lire_page(url)
-            page["detail"] = "lu" + (" (tronqué)" if page.get("tronque") else "")
-            resultats.append(page)
-        except WebLinkError as error:
-            resultats.append({"url": url, "statut": None, "texte": "", "detail": str(error)})
-    return resultats
+    return list(await asyncio.gather(*(_lire_une(url) for url in retenues)))
 
 
 def bloc_prompt(pages: list[dict[str, Any]]) -> str:
