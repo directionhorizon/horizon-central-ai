@@ -103,6 +103,34 @@ def decode(data_b64: str) -> bytes:
     return blob
 
 
+def _pdf_liens(pages: list[Any]) -> list[str]:
+    """URL des annotations ``/Link`` d'un PDF.
+
+    L'adresse n'est **pas** dans le texte de la page : elle vit dans une
+    annotation. C'est précisément pourquoi un PDF « contenant un lien » n'est pas
+    lisible sans ce passage — et ce que ce module ajoute.
+    """
+    liens: list[str] = []
+    for page in pages:
+        try:
+            annotations = page.get("/Annots") or []
+        except Exception:  # noqa: BLE001 — annotation illisible : on continue
+            continue
+        for annotation in annotations:
+            try:
+                objet = annotation.get_object()
+                if str(objet.get("/Subtype") or "") != "/Link":
+                    continue
+                action = objet.get("/A") or {}
+                uri = action.get("/URI")
+            except Exception:  # noqa: BLE001 — entrée abîmée : on passe
+                continue
+            propre = str(uri).strip() if uri else ""
+            if propre and propre not in liens:
+                liens.append(propre)
+    return liens
+
+
 def extract_pdf(blob: bytes) -> dict[str, Any]:
     """Texte d'un PDF, page par page — une page illisible ne casse pas le document."""
     try:
@@ -122,12 +150,15 @@ def extract_pdf(blob: bytes) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 — une page abîmée n'invalide pas le PDF
             morceaux.append("")
     texte = "\n".join(morceaux).strip()
+    liens = _pdf_liens(pages)
     detail = f"{len(pages)} page(s)"
     if len(pages) > MAX_PDF_PAGES:
         detail += f", {MAX_PDF_PAGES} premières lues"
+    if liens:
+        detail += f", {len(liens)} lien(s) web détecté(s)"
     if not texte:
         detail += ", aucun texte sélectionnable — PDF scanné ou vide (un scan doit passer par l'OCR image)"
-    return {"text": texte, "method": "pdf:pypdf", "detail": detail}
+    return {"text": texte, "method": "pdf:pypdf", "detail": detail, "links": liens}
 
 
 def _docx_lignes(element: ElementTree.Element, ns: str) -> list[str]:

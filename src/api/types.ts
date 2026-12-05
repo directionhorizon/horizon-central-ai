@@ -36,6 +36,17 @@ export interface SessionAttachment {
   extract?: string;
   /** Motif lisible quand rien n'a pu être extrait (jamais un mensonge). */
   detail?: string;
+  /** Liens trouvés dans le document et **lus en ligne** (contenu récupéré). */
+  links?: SessionAttachmentLink[];
+}
+
+/** Lien web rencontré dans une pièce jointe (annotation PDF ou URL du texte). */
+export interface SessionAttachmentLink {
+  url: string;
+  /** Code HTTP obtenu, ou null si la lecture a été refusée/échouée. */
+  statut: number | null;
+  titre: string;
+  detail: string;
 }
 
 export interface SessionDetail extends SessionSummary {

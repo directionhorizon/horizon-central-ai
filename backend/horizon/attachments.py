@@ -96,11 +96,12 @@ async def extract_all(
     Un échec d'extraction **n'interrompt jamais** le message : il devient un motif
     lisible et la pièce jointe reste attachée. Aucun contenu n'est inventé.
     """
-    from . import extraction
+    from . import extraction, web_links
 
     enrichis: list[dict[str, Any]] = []
     for item in attachments:
         courant = dict(item)
+        liens: list[str] = []
         try:
             resultat = await extraction.extract(
                 db,
@@ -112,11 +113,45 @@ async def extract_all(
             courant["content"] = str(resultat.get("text") or "")[:MAX_ATTACHMENT_CHARS]
             courant["extract_method"] = str(resultat.get("method") or "aucune")
             courant["extract_detail"] = str(resultat.get("detail") or "")
+            liens = list(resultat.get("links") or [])
         except extraction.ExtractionError as error:
             courant["extract_method"] = "echec"
             courant["extract_detail"] = str(error)
+
+        # Un document renvoie souvent vers le contenu au lieu de le contenir : on va
+        # donc LIRE les liens (annotations PDF + URL écrites dans le texte extrait).
+        # Les garde-fous (adresses internes refusées, plafonds) vivent dans web_links.
+        liens = _liens_uniques(liens + web_links.urls_dans_texte(courant["content"]))
+        if liens:
+            pages = await web_links.lire_liens(liens)
+            courant["links"] = [_resume_lien(page) for page in pages]
+            bloc = web_links.bloc_prompt(pages)
+            if bloc:
+                courant["content"] = (
+                    f"{courant['content']}\n\n{bloc}".strip()[:MAX_ATTACHMENT_CHARS]
+                )
         enrichis.append(courant)
     return enrichis
+
+
+def _liens_uniques(liens: list[str]) -> list[str]:
+    """Dédoublonne les liens en conservant l'ordre d'apparition."""
+    vus: list[str] = []
+    for lien in liens:
+        propre = str(lien or "").strip()
+        if propre and propre not in vus:
+            vus.append(propre)
+    return vus
+
+
+def _resume_lien(page: dict[str, Any]) -> dict[str, Any]:
+    """Résumé d'un lien lu (sans son texte, qui vit dans le contenu du document)."""
+    return {
+        "url": str(page.get("url") or ""),
+        "statut": page.get("statut"),
+        "titre": str(page.get("titre") or ""),
+        "detail": str(page.get("detail") or ""),
+    }
 
 
 def prompt_block(attachments: list[dict[str, Any]]) -> str:
@@ -185,6 +220,7 @@ def store_documents(
                 "document_id": document_id,
                 "extract": str(item.get("extract_method") or "aucune"),
                 "detail": str(item.get("extract_detail") or ""),
+                "links": list(item.get("links") or []),
             }
         )
     return references
