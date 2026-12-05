@@ -73,3 +73,17 @@ def test_personnalite_partagee_par_les_deux_canaux():
     assert "native_engine.run_assistant(" in app_src
     assert "self_knowledge.PERSONA" in engine_src
     assert "HORIZON CENTRAL AI" in self_knowledge.PERSONA
+
+
+def test_la_personnalite_connait_les_pieces_jointes():
+    """L'assistant sait qu'on peut lui joindre des fichiers — et quoi en dire.
+
+    Sans cette connaissance, il répondait « je ne vois aucun fichier » sans jamais
+    expliquer comment en joindre un (constaté en production).
+    """
+    persona = self_knowledge.PERSONA
+    assert "PIÈCES JOINTES" in persona
+    assert "Ctrl+V" in persona and "trombone" in persona
+    assert "### Pièce jointe" in persona, "la forme exacte du bloc reçu doit être connue"
+    assert "PDF scanné" in persona, "il doit savoir ce qu'il ne sait PAS lire"
+    assert "n'invente rien" in persona
