@@ -75,19 +75,82 @@ async def _look_at_photo(chat_id: Any, photos: list[dict[str, Any]], caption: st
             return f"📷 Voici ce que je vois :\n{description}\n\n(réponse assistée indisponible : {error})"
 
 
+async def _read_document(chat_id: Any, document: dict[str, Any], question: str) -> str:
+    """HORIZON **lit** un fichier envoyé au bot (PDF, DOCX, XLSX, texte).
+
+    Réutilise **exactement la même extraction** que le poste de travail : le bot
+    n'est pas un citoyen de seconde classe. Ce qui n'est pas lisible est dit
+    franchement — jamais de contenu inventé.
+    """
+    import base64
+
+    from .. import attachments as attachments_mod, extraction
+    from .. import telegram as telegram_client
+
+    file_id = str(document.get("file_id") or "")
+    nom = str(document.get("file_name") or "fichier")
+    mime = str(document.get("mime_type") or "")
+    taille = int(document.get("file_size") or 0)
+    try:
+        donnees = await telegram_client.download_file(file_id)
+    except telegram_client.TelegramError as error:
+        return f"⚠️ Je n'ai pas pu récupérer « {nom} » : {error}"
+
+    with connect() as db:
+        try:
+            resultat = await extraction.extract(
+                db,
+                name=nom,
+                mime=mime,
+                data_b64=base64.b64encode(donnees).decode("ascii"),
+            )
+        except extraction.ExtractionError as error:
+            return f"⚠️ « {nom} » ({taille} octets) : {error}"
+
+        contenu = str(resultat.get("text") or "").strip()
+        if not contenu:
+            return (
+                f"📄 « {nom} » ({taille} octets) : {resultat.get('detail') or 'aucun texte extrait'}. "
+                "Je ne peux rien en dire de plus — envoie-le en texte, ou une PHOTO de la page "
+                "(je la lis alors par OCR)."
+            )
+
+        invite = (f"{question}\n\n" if question else "") + (
+            f"L'utilisateur vient de t'envoyer le fichier « {nom} ». "
+            "Voici son contenu extrait :\n\n" + contenu[:6000]
+        )
+        try:
+            return await telegram_client.ai_reply(db, invite, chat_id=chat_id)
+        except Exception as error:  # noqa: BLE001 — le contenu prime sur la réponse assistée
+            return (
+                f"📄 Contenu de « {nom} » :\n\n{contenu[:3000]}"
+                f"\n\n(réponse assistée indisponible : {error})"
+            )
+
+
 async def _process(update: dict[str, Any]) -> None:
-    """Traite un message reçu : photo (vue), commande d'aide, sinon réponse de l'assistant."""
+    """Traite un message reçu : fichier (lecture), photo (vue), commande, sinon assistant."""
     message = update.get("message") or update.get("edited_message") or {}
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
     text = str(message.get("text") or "").strip()
     caption = str(message.get("caption") or "").strip()
     photos = message.get("photo") or []
+    document = message.get("document") or {}
     if not chat_id:
         return
     # Verrou : seul le(s) chat(s) autorisé(s) (le propriétaire) est servi.
     # Tout autre interlocuteur est ignoré, sans réponse (aucune fuite d'information).
     if not telegram.is_allowed_chat(chat_id):
+        return
+    if document:
+        # Un FICHIER : HORIZON le lit (même extraction que le poste de travail).
+        await telegram.send_typing(chat_id)
+        reply = await _read_document(chat_id, document, caption or text)
+        try:
+            await telegram.send_message(chat_id, reply)
+        except telegram.TelegramError:
+            pass
         return
     if photos:
         # Une IMAGE : HORIZON la regarde d'abord, puis commente.

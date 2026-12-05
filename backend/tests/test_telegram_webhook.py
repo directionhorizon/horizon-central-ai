@@ -350,6 +350,105 @@ def test_bot_regarde_une_photo(client, monkeypatch):
     assert images[0]["image_url"]["url"].startswith("data:image/png;base64,")
 
 
+def test_bot_lit_un_fichier_envoye(client, monkeypatch):
+    """Envoyer un FICHIER au bot (et non une photo) : HORIZON le LIT vraiment.
+
+    Défaut corrigé : un `document` Telegram était **purement ignoré** (seul `photo`
+    était géré) → l'utilisateur n'obtenait AUCUNE réponse à son PDF.
+    """
+    from horizon import llm, native_engine, telegram
+
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.delenv("HORIZON_TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
+    monkeypatch.setattr(telegram.httpx, "AsyncClient", _FakeClient)
+
+    seen: list = []
+
+    async def _chat(row, messages, *, model=None, temperature=0.2, timeout_s=60.0, tools=None):
+        seen.append(messages)
+        return {"content": "Le fichier dit bonjour.", "tool_calls": [], "model": "m",
+                "provider_id": "p", "provider_name": "P", "usage": {}}
+
+    monkeypatch.setattr(llm, "chat", _chat)
+    monkeypatch.setattr(
+        native_engine, "choose_provider",
+        lambda db: {"id": "p", "name": "P", "base_url": "http://x", "default_model": "m"},
+    )
+
+    contenu = "Contenu réel du fichier : projet HORIZON, échéance vendredi."
+
+    async def _fake_download(file_id: str) -> bytes:
+        assert file_id == "doc-1", "l'identifiant du document doit être utilisé"
+        return contenu.encode("utf-8")
+
+    monkeypatch.setattr(telegram, "download_file", _fake_download)
+
+    _FakeClient.last = {}
+    update = {
+        "update_id": 88,
+        "message": {
+            "message_id": 6,
+            "chat": {"id": 12},
+            "caption": "Résume ce fichier",
+            "document": {
+                "file_id": "doc-1", "file_name": "notes.txt",
+                "mime_type": "text/plain", "file_size": len(contenu),
+            },
+        },
+    }
+    response = client.post("/api/v1/telegram/webhook", json=update)
+    assert response.status_code == 200, response.text
+    # Avant le correctif, aucun message n'était envoyé (le `document` était ignoré).
+    assert str(_FakeClient.last.get("url", "")).endswith("/sendMessage")
+    assert _FakeClient.last["json"]["text"]
+
+    # Preuve : le CONTENU du fichier est bien parvenu au modèle (pas seulement son nom).
+    plat = "\n".join(
+        str(message.get("content"))
+        for messages in seen
+        for message in messages
+        if isinstance(message.get("content"), str)
+    )
+    assert "échéance vendredi" in plat, "le contenu extrait doit atteindre le modèle"
+
+
+def test_bot_dit_franchement_quand_un_fichier_est_illisible(client, monkeypatch):
+    """Un ancien `.doc` n'est pas lisible : le bot le DIT, il n'invente aucun contenu."""
+    from horizon import telegram
+
+    monkeypatch.setenv("HORIZON_TELEGRAM_BOT_TOKEN", "123:ABC")
+    monkeypatch.delenv("HORIZON_TELEGRAM_WEBHOOK_SECRET", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.delenv("HORIZON_TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
+    monkeypatch.setattr(telegram.httpx, "AsyncClient", _FakeClient)
+
+    async def _fake_download(file_id: str) -> bytes:
+        return b"\xd0\xcf\x11\xe0" + b"0" * 64  # en-tête OLE2 (ancien .doc)
+
+    monkeypatch.setattr(telegram, "download_file", _fake_download)
+
+    _FakeClient.last = {}
+    update = {
+        "update_id": 89,
+        "message": {
+            "message_id": 7,
+            "chat": {"id": 12},
+            "document": {
+                "file_id": "doc-2", "file_name": "ancien.doc",
+                "mime_type": "application/msword", "file_size": 68,
+            },
+        },
+    }
+    response = client.post("/api/v1/telegram/webhook", json=update)
+    assert response.status_code == 200, response.text
+    texte = _FakeClient.last["json"]["text"]
+    # On répond, et la réponse explique honnêtement la limite.
+    assert "ancien.doc" in texte
+    assert ".docx" in texte or "illisible" in texte.lower() or "pas" in texte.lower()
+
+
 def test_schemas_declarent_les_parametres_attendus():
     """Les mains clés déclarent leurs paramètres réels (sinon le modèle les devine)."""
     from horizon import native_engine

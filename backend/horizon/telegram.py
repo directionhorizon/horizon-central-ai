@@ -30,6 +30,7 @@ HELP_TEXT = (
     "Posez votre question en langage simple : je réponds à partir du modèle "
     "configuré dans HORIZON.\n"
     "📷 Envoyez une PHOTO ou une capture d'écran : je la regarde et je la commente.\n"
+    "📄 Envoyez un FICHIER (PDF, DOCX, XLSX, texte) : je le lis et je réponds.\n"
     "Commande : /help — afficher cette aide."
 )
 
@@ -124,11 +125,11 @@ async def send_typing(chat_id: Any) -> None:
         pass
 
 
-async def download_photo(file_id: str) -> bytes:
-    """Télécharge une photo envoyée au bot (toutes tailles confondues).
+async def download_file(file_id: str) -> bytes:
+    """Télécharge un fichier envoyé au bot (photo, PDF, document…).
 
-    Échoue explicitement si Telegram refuse : on ne prétend jamais avoir « vu »
-    une image qu'on n'a pas récupérée.
+    Échoue explicitement si Telegram refuse : on ne prétend jamais avoir « lu »
+    un fichier qu'on n'a pas réellement récupéré.
     """
     if not file_id:
         raise TelegramError("Identifiant de fichier manquant.")
@@ -143,6 +144,11 @@ async def download_photo(file_id: str) -> bytes:
     if not response.content:
         raise TelegramError("Fichier téléchargé vide.")
     return response.content
+
+
+async def download_photo(file_id: str) -> bytes:
+    """Télécharge une photo envoyée au bot (alias explicite de `download_file`)."""
+    return await download_file(file_id)
 
 
 async def ai_reply(db: Any, text: str, *, chat_id: Any = None) -> str:
