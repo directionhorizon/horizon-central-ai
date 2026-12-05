@@ -51,32 +51,72 @@ def dump(attachments: list[dict[str, Any]] | None) -> str:
     return json.dumps(list(attachments or []), ensure_ascii=False)
 
 
+def _champ(item: Any, cle: str) -> Any:
+    """Lit un champ aussi bien sur un objet Pydantic que sur un dictionnaire."""
+    valeur = getattr(item, cle, None)
+    if valeur is None and isinstance(item, dict):
+        valeur = item.get(cle)
+    return valeur
+
+
 def normalize(source: Any) -> list[dict[str, Any]]:
     """Pièces jointes reçues de l'API → forme interne sûre (bornée, sans secret).
 
     Un élément sans nom est écarté ; le texte est tronqué à
-    ``MAX_ATTACHMENT_CHARS`` et la liste à ``MAX_ATTACHMENTS``.
+    ``MAX_ATTACHMENT_CHARS`` et la liste à ``MAX_ATTACHMENTS``. Le contenu
+    binaire (``data``, en base64) est conservé tel quel : c'est le **serveur** qui
+    en extraira le texte (PDF, image) — voir :func:`extract_all`.
     """
     resultat: list[dict[str, Any]] = []
     for item in list(source or [])[:MAX_ATTACHMENTS]:
-        nom = str(getattr(item, "name", "") or (item.get("name") if isinstance(item, dict) else "") or "").strip()
+        nom = str(_champ(item, "name") or "").strip()
         if not nom:
             continue
-        mime = str(getattr(item, "mime", "") or (item.get("mime") if isinstance(item, dict) else "") or "").strip()
         try:
-            taille = int(getattr(item, "size", 0) or (item.get("size") if isinstance(item, dict) else 0) or 0)
+            taille = int(_champ(item, "size") or 0)
         except (TypeError, ValueError):
             taille = 0
-        texte = str(getattr(item, "content", "") or (item.get("content") if isinstance(item, dict) else "") or "")
         resultat.append(
             {
                 "name": nom[:300],
-                "mime": mime[:160],
+                "mime": str(_champ(item, "mime") or "").strip()[:160],
                 "size": max(0, taille),
-                "content": texte[:MAX_ATTACHMENT_CHARS],
+                "content": str(_champ(item, "content") or "")[:MAX_ATTACHMENT_CHARS],
+                "data": str(_champ(item, "data") or ""),
             }
         )
     return resultat
+
+
+async def extract_all(
+    db: sqlite3.Connection, attachments: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Remplit le TEXTE de chaque pièce jointe (navigateur, PDF, OCR d'image).
+
+    Un échec d'extraction **n'interrompt jamais** le message : il devient un motif
+    lisible et la pièce jointe reste attachée. Aucun contenu n'est inventé.
+    """
+    from . import extraction
+
+    enrichis: list[dict[str, Any]] = []
+    for item in attachments:
+        courant = dict(item)
+        try:
+            resultat = await extraction.extract(
+                db,
+                name=str(courant.get("name") or ""),
+                mime=str(courant.get("mime") or ""),
+                content=str(courant.get("content") or ""),
+                data_b64=str(courant.get("data") or ""),
+            )
+            courant["content"] = str(resultat.get("text") or "")[:MAX_ATTACHMENT_CHARS]
+            courant["extract_method"] = str(resultat.get("method") or "aucune")
+            courant["extract_detail"] = str(resultat.get("detail") or "")
+        except extraction.ExtractionError as error:
+            courant["extract_method"] = "echec"
+            courant["extract_detail"] = str(error)
+        enrichis.append(courant)
+    return enrichis
 
 
 def prompt_block(attachments: list[dict[str, Any]]) -> str:
@@ -92,9 +132,12 @@ def prompt_block(attachments: list[dict[str, Any]]) -> str:
         texte = str(item.get("content") or "").strip()
         entete = f"### Pièce jointe : {nom} ({mime}, {taille} octets)"
         if texte:
-            blocs.append(f"{entete}\n\n{texte}")
+            methode = str(item.get("extract_method") or "")
+            provenance = f" — extrait via {methode}" if methode and methode != "client" else ""
+            blocs.append(f"{entete}{provenance}\n\n{texte}")
         else:
-            blocs.append(f"{entete}\n\n(Contenu binaire : aucun texte extrait.)")
+            motif = str(item.get("extract_detail") or "aucun texte extrait")
+            blocs.append(f"{entete}\n\n(Contenu non exploitable : {motif})")
     return "\n\n---\n\n".join(blocs)
 
 
@@ -140,6 +183,8 @@ def store_documents(
                 "mime": str(item.get("mime") or ""),
                 "size": int(item.get("size") or 0),
                 "document_id": document_id,
+                "extract": str(item.get("extract_method") or "aucune"),
+                "detail": str(item.get("extract_detail") or ""),
             }
         )
     return references

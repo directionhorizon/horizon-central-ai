@@ -236,6 +236,8 @@ export function ChatSessionProvider({ children }: { children: React.ReactNode })
           mime: item.mime,
           size: item.size,
           document_id: null,
+          // Avant la réponse du serveur, on annonce honnêtement ce qui est en cours.
+          extract: item.content ? 'client' : 'extraction…',
         })),
       };
       setMessages((current) => [...current, optimistic]);

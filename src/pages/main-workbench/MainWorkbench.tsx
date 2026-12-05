@@ -15,6 +15,8 @@ type PendingFile = {
 const TEXT_LIMIT = 200_000;
 //: Plafond du nombre de fichiers traités par message (aligné sur le serveur).
 const MAX_FILES = 10;
+//: Plafond du binaire transmis (aligné sur le serveur : 8 Mo avant base64).
+const MAX_BINARY_BYTES = 8 * 1024 * 1024;
 
 const formatSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} o`;
@@ -49,6 +51,25 @@ const readAsText = async (file: File): Promise<string> => {
 };
 
 const fileKey = (file: File): string => `${file.name}:${file.size}:${file.lastModified}`;
+
+/**
+ * Lit un fichier binaire en base64 (data-URL).
+ *
+ * Le navigateur ne sait pas lire un PDF : il l'envoie donc tel quel, et c'est le
+ * **serveur** qui en extrait le texte (pypdf pour un PDF, OCR pour une image). Au
+ * delà de la limite serveur, rien n'est envoyé — et l'interface le dira.
+ */
+const readAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve) => {
+    if (file.size > MAX_BINARY_BYTES) {
+      resolve('');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
 
 const SUGGESTIONS = [{
   id: 'rerank',
@@ -119,12 +140,19 @@ export const MainWorkbench = () => {
     setPending([]);
     void (async () => {
       const attachments = await Promise.all(
-        files.map(async (item) => ({
-          name: item.file.name,
-          mime: item.file.type || 'application/octet-stream',
-          size: item.file.size,
-          content: await readAsText(item.file),
-        })),
+        files.map(async (item) => {
+          const text = await readAsText(item.file);
+          // Texte : déjà lisible. Binaire (PDF, image…) : envoyé en base64, c'est
+          // le SERVEUR qui en extrait le texte.
+          const data = text ? '' : await readAsDataUrl(item.file);
+          return {
+            name: item.file.name,
+            mime: item.file.type || 'application/octet-stream',
+            size: item.file.size,
+            content: text,
+            data,
+          };
+        }),
       );
       await sendMessage(value, attachments);
     })();
@@ -161,7 +189,7 @@ export const MainWorkbench = () => {
                   </div>
                   <div className={`rounded-2xl border px-5 py-4 text-sm leading-7 shadow-xl ${message.role === 'user' ? 'rounded-tr-md border-cyan-400/20 bg-cyan-400/[0.09] text-[var(--foreground)]' : 'rounded-tl-md border-[var(--border)] bg-[var(--hover)] text-[var(--foreground)] backdrop-blur-xl'}`}>
                     <p>{message.content}</p>
-                    {message.attachments && message.attachments.length > 0 && <div className="mt-4 space-y-2">{message.attachments.map((attachment, index) => <div key={`${attachment.name}-${index}`} className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-black/20 px-3 py-2.5"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--hover)] text-[var(--foreground)]"><FileText size={16} /></div><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--foreground)]">{attachment.name}</p><p className="text-[11px] text-[var(--muted-foreground)]">{formatSize(attachment.size)}{attachment.document_id ? ' · texte indexé dans la mémoire' : ' · binaire : contenu non extrait'}</p></div></div>)}</div>}
+                    {message.attachments && message.attachments.length > 0 && <div className="mt-4 space-y-2">{message.attachments.map((attachment, index) => <div key={`${attachment.name}-${index}`} className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-black/20 px-3 py-2.5"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--hover)] text-[var(--foreground)]"><FileText size={16} /></div><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--foreground)]">{attachment.name}</p><p className="text-[11px] text-[var(--muted-foreground)]">{attachment.document_id ? `${formatSize(attachment.size)} · texte indexé (${attachment.extract ?? 'client'})` : `${formatSize(attachment.size)} · ${attachment.detail || 'contenu non extrait'}`}</p></div></div>)}</div>}
                   </div>
                 </div>
                 {message.role === 'user' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--hover)] text-[var(--foreground)]"><User size={16} /></div>}
@@ -172,7 +200,7 @@ export const MainWorkbench = () => {
             <div className="mb-3 flex flex-wrap gap-2">
               {SUGGESTIONS.map(suggestion => <button key={suggestion.id} type="button" onClick={() => setDraft(suggestion.label)} className="rounded-full border border-[var(--border)] bg-[var(--hover)] px-3 py-1.5 text-xs text-[var(--muted-foreground)] transition hover:border-cyan-400/30 hover:text-cyan-300"><span>{suggestion.label}</span></button>)}
             </div>
-            {pending.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{pending.map(item => <div key={item.id} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span className="max-w-[240px] truncate">{item.file.name}</span><span className="text-cyan-400/60">{formatSize(item.file.size)}</span><button type="button" aria-label={`Retirer ${item.file.name}`} onClick={() => setPending(current => current.filter(entry => entry.id !== item.id))} className="rounded px-1 hover:bg-cyan-400/20">×</button></div>)}</div>}
+            {pending.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{pending.map(item => <div key={item.id} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span className="max-w-[240px] truncate">{item.file.name}</span><span className="text-cyan-400/60">{formatSize(item.file.size)}</span>{!isTextLike(item.file) && item.file.size > MAX_BINARY_BYTES ? <span className="text-amber-300">⚠ trop volumineux pour extraction</span> : null}<button type="button" aria-label={`Retirer ${item.file.name}`} onClick={() => setPending(current => current.filter(entry => entry.id !== item.id))} className="rounded px-1 hover:bg-cyan-400/20">×</button></div>)}</div>}
             <div
               className={`hz-card p-2 shadow-2xl shadow-black/20 backdrop-blur-xl focus-within:border-cyan-400/40 ${dragging ? 'border-cyan-400/70 bg-cyan-400/[0.06]' : ''}`}
               onDragOver={event => {

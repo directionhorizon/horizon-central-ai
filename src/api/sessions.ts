@@ -23,13 +23,19 @@ export interface CreateSessionInput {
   title?: string;
 }
 
-/** Pièce jointe transmise au serveur : métadonnées + texte extrait côté navigateur. */
+/** Pièce jointe transmise au serveur : métadonnées + contenu (texte ou binaire). */
 export interface AttachmentPayload {
   name: string;
   mime: string;
   size: number;
   /** Texte du fichier (`File.text()`), plafonné. Vide pour un binaire. */
   content: string;
+  /**
+   * Contenu binaire en base64 (`FileReader.readAsDataURL`), envoyé uniquement
+   * quand le navigateur ne sait pas lire le fichier : le SERVEUR en extrait alors
+   * le texte (pypdf pour un PDF, OCR du modèle pour une image).
+   */
+  data?: string;
 }
 
 export const sessionsApi = {

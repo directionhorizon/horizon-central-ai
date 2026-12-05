@@ -30,8 +30,12 @@ export interface SessionAttachment {
   name: string;
   mime: string;
   size: number;
-  /** Identifiant du document dans la mémoire documentaire (null si binaire). */
+  /** Identifiant du document dans la mémoire documentaire (null si rien d'extrait). */
   document_id: string | null;
+  /** Méthode d'extraction réellement employée : `client`, `pdf:pypdf`, `image:ocr`… */
+  extract?: string;
+  /** Motif lisible quand rien n'a pu être extrait (jamais un mensonge). */
+  detail?: string;
 }
 
 export interface SessionDetail extends SessionSummary {

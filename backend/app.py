@@ -264,6 +264,9 @@ class AttachmentInput(BaseModel):
     mime: str = Field(default="", max_length=160)
     size: int = Field(default=0, ge=0)
     content: str = Field(default="", max_length=200000)
+    #: Contenu binaire en base64 (data-URL acceptée). C'est le SERVEUR qui en
+    #: extrait le texte : pypdf pour un PDF, OCR du modèle pour une image.
+    data: str = Field(default="", max_length=12_000_000)
 
 
 class MessageCreate(BaseModel):
@@ -385,7 +388,6 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
     # Ce qui est AFFICHÉ reste ce que l'utilisateur a écrit ; ce qui est TRANSMIS au
     # moteur contient en plus le texte des fichiers joints.
     affiche = texte or attachments_mod.FALLBACK_TEXT
-    prompt = attachments_mod.enrich(texte, pieces)
     with connect() as db:
         exists = db.execute("SELECT id FROM sessions WHERE id=?", (session_id,)).fetchone()
         if not exists:
@@ -396,8 +398,14 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
         history = conversation.history(db, session_id)
         memory = conversation.memory_for(db, session_id)
         provider, model = llm_repo.resolve_for_use(db)
+        # Extraction du TEXTE des pièces jointes (PDF via pypdf, images via OCR) :
+        # c'est ICI que le fichier devient lisible. Un échec d'extraction ne bloque
+        # jamais le message — il devient un motif lisible sur la pièce jointe.
+        pieces = await attachments_mod.extract_all(db, pieces)
         references = attachments_mod.store_documents(db, session_id, pieces)
         conversation.record(db, session_id, "user", affiche, references)
+    # Le prompt est construit APRÈS l'extraction : il porte donc le texte réel.
+    prompt = attachments_mod.enrich(texte, pieces)
     # Aucun modèle vérifié : statut honnête conservé, aucune réponse inventée.
     if provider is None or not model:
         return {
