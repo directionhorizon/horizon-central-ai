@@ -245,15 +245,34 @@ export function ChatSessionProvider({ children }: { children: React.ReactNode })
       try {
         const response = await sessionsApi.sendMessage(targetId, trimmed, attachments);
         setExecution(response.execution);
-        // Plus d'avertissement « pièce jointe non transmise » : elle l'est désormais.
         setWarnings(response.warnings);
         const detail = await sessionsApi.get(targetId);
         setMessages(detail.messages.map(toChatMessage));
         setSessionTitle(detail.title);
         setStatus('ready');
       } catch (caught) {
-        setMessages((current) => current.filter((item) => item.id !== optimistic.id));
-        setError(toApiError(caught));
+        // RÈGLE D'OR : le serveur est la source de vérité. Un délai dépassé ou une
+        // coupure réseau n'est PAS la preuve que rien ne s'est produit — le serveur
+        // a très bien pu enregistrer le message ET répondre. On RELIT donc la
+        // session, et on ne supprime JAMAIS la bulle de l'utilisateur : c'est cette
+        // suppression qui faisait « disparaître » le message et sa pièce jointe,
+        // en donnant l'illusion que le fichier n'avait jamais été envoyé.
+        const apiError = toApiError(caught);
+        try {
+          const detail = await sessionsApi.get(targetId);
+          const serveur = detail.messages.map(toChatMessage);
+          const dejaEnregistre = serveur.some(
+            (item) => item.role === 'user' && item.content === optimistic.content,
+          );
+          // Si le serveur ne connaît pas encore ce message, on garde la bulle
+          // locale : rien n'est perdu, l'utilisateur voit ce qu'il a envoyé.
+          setMessages(dejaEnregistre ? serveur : [...serveur, optimistic]);
+          setSessionTitle(detail.title);
+        } catch {
+          // Serveur injoignable : on conserve la liste locale telle quelle, la
+          // bulle et sa pièce jointe restent donc affichées.
+        }
+        setError(apiError);
         setStatus('error');
       }
     },

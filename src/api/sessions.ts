@@ -9,7 +9,7 @@
  *   dont le texte a été extrait côté navigateur — le serveur ne devine rien).
  */
 
-import { API_ROUTES } from '../config/env';
+import { API_ROUTES, apiConfig } from '../config/env';
 import { http } from './http';
 import type {
   MessageAcceptedResponse,
@@ -60,6 +60,9 @@ export const sessionsApi = {
    * `attachments` transporte le TEXTE extrait côté navigateur et ses métadonnées.
    * `content` peut être vide si au moins une pièce jointe est fournie : le serveur
    * choisit alors lui-même le libellé affiché (aucun texte parasite inventé ici).
+   *
+   * Délai LONG (`messageTimeoutMs`) : cet appel déclenche l'extraction des pièces
+   * jointes et l'appel du modèle — il dépasse couramment les 8 s des lectures.
    */
   sendMessage: (
     id: string,
@@ -69,6 +72,7 @@ export const sessionsApi = {
     http.request<MessageAcceptedResponse>(API_ROUTES.messages(id), {
       method: 'POST',
       body: { content, attachments },
+      timeoutMs: apiConfig.messageTimeoutMs,
     }),
 
   /** POST /api/v1/sessions/{id}/reset — supprime les messages de la session. */

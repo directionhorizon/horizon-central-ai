@@ -29,6 +29,21 @@ const readTimeout = (): number => {
   return 8000;
 };
 
+/**
+ * Délai d'un ENVOI DE MESSAGE — volontairement long, et distinct des lectures.
+ *
+ * Un envoi déclenche le VRAI travail : extraction des pièces jointes (PDF, OCR…)
+ * puis appel du modèle. Mesuré en production : ~11 s pour un simple PDF, bien
+ * au-delà des 8 s ci-dessus. Un délai trop court fait **abandonner une requête
+ * que le serveur, lui, mène à bien** : le client croit que rien ne s'est passé
+ * alors que la réponse existe. On laisse donc plusieurs minutes.
+ */
+const readMessageTimeout = (): number => {
+  const raw = Number(import.meta.env.VITE_HORIZON_MESSAGE_TIMEOUT_MS);
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return 180000;
+};
+
 export const API_ROUTES = {
   health: '/api/v1/health',
   capabilities: '/api/v1/capabilities',
@@ -133,6 +148,7 @@ export const API_ROUTES = {
 export const apiConfig = {
   baseUrl: readBaseUrl(),
   timeoutMs: readTimeout(),
+  messageTimeoutMs: readMessageTimeout(),
   routes: API_ROUTES,
 } as const;
 
