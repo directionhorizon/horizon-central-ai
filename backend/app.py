@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from horizon import attachments as attachments_mod
+from horizon import build_info
 from horizon import channels as channels_repo
 from horizon import conversation
 from horizon import google_workspace
@@ -276,7 +277,19 @@ class MessageCreate(BaseModel):
 
 @app.get("/api/v1/health")
 def health():
-    return {"status": "ok", "service": "horizon-core", "version": app.version, "timestamp": now()}
+    """État du service — inclut l'empreinte de l'interface réellement publiée.
+
+    `build_id` change à chaque déploiement du frontend : l'interface peut ainsi
+    détecter qu'une version plus récente existe et proposer un rechargement, sans
+    que l'utilisateur ait à vider son cache (il n'a aucun moyen de le savoir).
+    """
+    return {
+        "status": "ok",
+        "service": "horizon-core",
+        "version": app.version,
+        "build_id": build_info.build_id(),
+        "timestamp": now(),
+    }
 
 
 @app.get("/api/v1/capabilities")

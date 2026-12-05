@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Cpu, Network, Database, Activity, FolderKanban, Cloud, Gauge, Plug, Sparkles, Users, CreditCard, Factory } from 'lucide-react';
 import { BackendUnavailable } from './components/BackendUnavailable';
+import { UpdateBanner } from './components/UpdateBanner';
 import { MainWorkbench } from './pages/main-workbench/MainWorkbench';
 import { ModelManagerLive } from './pages/model-manager/ModelManagerLive';
 import { OrchestratorRegistry } from './pages/orchestrator-registry/OrchestratorRegistry';
@@ -109,6 +110,9 @@ function AppShell() {
 
   return (
     <div className="horizon-integration">
+      {/* Signale une version périmée AVANT tout le reste : l'utilisateur ne doit
+          jamais avoir à deviner qu'il exécute un ancien code. */}
+      <UpdateBanner />
       <nav className="horizon-nav" aria-label="Espaces HORIZON">
         <div className="horizon-brand">
           <img className="hz-mark" src="/logo-horizon.svg" alt="" width={32} height={32} aria-hidden="true" />

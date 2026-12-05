@@ -83,6 +83,14 @@ export interface HealthResponse {
   status: string;
   service: string;
   version: string;
+  /**
+   * Empreinte de l'interface réellement publiée (`index.html`).
+   *
+   * Elle change à chaque déploiement : c'est ce qui permet à un onglet resté
+   * ouvert de savoir qu'une version plus récente existe — sans que l'utilisateur
+   * ait à vider son cache. Chaîne vide si le serveur ne sait pas la calculer.
+   */
+  build_id?: string;
   timestamp: string;
 }
 
