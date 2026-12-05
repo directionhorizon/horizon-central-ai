@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from horizon import attachments as attachments_mod
 from horizon import channels as channels_repo
 from horizon import conversation
 from horizon import google_workspace
@@ -252,8 +253,22 @@ class SessionCreate(BaseModel):
     title: str = Field(default="Nouvelle session", min_length=1, max_length=160)
 
 
+class AttachmentInput(BaseModel):
+    """Pièce jointe d'un message : métadonnées + **texte extrait côté navigateur**.
+
+    Le serveur ne devine rien : le texte vient du client (`File.text()`). Un
+    fichier binaire arrive sans texte, et l'interface le dit alors honnêtement.
+    """
+
+    name: str = Field(min_length=1, max_length=300)
+    mime: str = Field(default="", max_length=160)
+    size: int = Field(default=0, ge=0)
+    content: str = Field(default="", max_length=200000)
+
+
 class MessageCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=12000)
+    content: str = Field(default="", max_length=12000)
+    attachments: list[AttachmentInput] = Field(default_factory=list)
 
 
 @app.get("/api/v1/health")
@@ -336,8 +351,19 @@ def read_session(session_id: str):
         session = db.execute("SELECT id,title,created_at,updated_at FROM sessions WHERE id=?", (session_id,)).fetchone()
         if not session:
             raise HTTPException(404, "Session introuvable.")
-        messages = db.execute("SELECT id,role,content,created_at FROM messages WHERE session_id=? ORDER BY created_at,id", (session_id,)).fetchall()
-    return {**dict(session), "messages": [dict(row) for row in messages]}
+        rows = db.execute(
+            "SELECT id,role,content,created_at,attachments FROM messages WHERE session_id=? "
+            "ORDER BY created_at,id",
+            (session_id,),
+        ).fetchall()
+    # Les pièces jointes sont relues depuis la colonne JSON : une valeur abîmée donne une
+    # liste vide — l'historique ne casse jamais à cause d'une ligne incomplète.
+    messages = []
+    for row in rows:
+        item = dict(row)
+        item["attachments"] = attachments_mod.parse(item.pop("attachments", "[]"))
+        messages.append(item)
+    return {**dict(session), "messages": messages}
 
 
 @app.post("/api/v1/sessions/{session_id}/messages", status_code=202)
@@ -346,8 +372,20 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
 
     Un seul cerveau et une seule mémoire : historique et résumé durable proviennent de
     la **conversation partagée** — peu importe la plateforme, on commande le même HORIZON.
+
+    Pièces jointes : le texte extrait côté navigateur est (1) **transmis au moteur**
+    (sans quoi le modèle ne verrait que le NOM du fichier) et (2) **versé dans la
+    mémoire documentaire** (`documents`), donc durable et recherchable.
     """
     stamp, mid = now(), str(uuid.uuid4())
+    pieces = attachments_mod.normalize(payload.attachments)
+    texte = (payload.content or "").strip()
+    if not texte and not pieces:
+        raise HTTPException(400, "Message vide : saisissez un texte ou joignez un fichier.")
+    # Ce qui est AFFICHÉ reste ce que l'utilisateur a écrit ; ce qui est TRANSMIS au
+    # moteur contient en plus le texte des fichiers joints.
+    affiche = texte or attachments_mod.FALLBACK_TEXT
+    prompt = attachments_mod.enrich(texte, pieces)
     with connect() as db:
         exists = db.execute("SELECT id FROM sessions WHERE id=?", (session_id,)).fetchone()
         if not exists:
@@ -358,12 +396,13 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
         history = conversation.history(db, session_id)
         memory = conversation.memory_for(db, session_id)
         provider, model = llm_repo.resolve_for_use(db)
-        conversation.record(db, session_id, "user", payload.content)
+        references = attachments_mod.store_documents(db, session_id, pieces)
+        conversation.record(db, session_id, "user", affiche, references)
     # Aucun modèle vérifié : statut honnête conservé, aucune réponse inventée.
     if provider is None or not model:
         return {
             "session_id": session_id,
-            "message": {"id": mid, "role": "user", "content": payload.content, "created_at": stamp},
+            "message": {"id": mid, "role": "user", "content": affiche, "created_at": stamp, "attachments": references},
             "execution": {"status": "accepted_no_model", "provider_id": None, "model_id": None, "fallback_used": False},
             "warnings": ["Message enregistré. Aucun modèle IA vérifié n'est disponible : aucune réponse assistant n'a été générée."],
         }
@@ -371,7 +410,7 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
     try:
         with connect() as db:
             result = await native_engine.run_assistant(
-                db, payload.content, history=history, memory=memory
+                db, prompt, history=history, memory=memory
             )
     except native_engine.NativeEngineError as error:
         with connect() as db:
@@ -381,7 +420,7 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
             )
         return {
             "session_id": session_id,
-            "message": {"id": mid, "role": "user", "content": payload.content, "created_at": stamp},
+            "message": {"id": mid, "role": "user", "content": affiche, "created_at": stamp, "attachments": references},
             "execution": {"status": "failed", "provider_id": provider.get("id"), "model_id": model, "fallback_used": False},
             "warnings": [f"Le fournisseur a échoué : {error}"],
         }
@@ -398,7 +437,8 @@ async def add_message(session_id: str, payload: MessageCreate, background: Backg
         )
     # Mémoire durable : APRÈS la réponse (aucune latence ajoutée), on condense le fil
     # et on met à jour le profil partagé (faits connus de l'app ET de Telegram).
-    background.add_task(_remember, session_id, payload.content, output)
+    # On mémorise le texte AFFICHÉ (le contenu des fichiers vit déjà dans `documents`).
+    background.add_task(_remember, session_id, affiche, output)
     return {
         "session_id": session_id,
         "message": {"id": aid, "role": "assistant", "content": output, "created_at": astamp},

@@ -22,6 +22,16 @@ export interface SessionMessage {
   role: MessageRole;
   content: string;
   created_at: string;
+  attachments?: SessionAttachment[];
+}
+
+/** Pièce jointe d'un message : métadonnées + référence au document de mémoire. */
+export interface SessionAttachment {
+  name: string;
+  mime: string;
+  size: number;
+  /** Identifiant du document dans la mémoire documentaire (null si binaire). */
+  document_id: string | null;
 }
 
 export interface SessionDetail extends SessionSummary {

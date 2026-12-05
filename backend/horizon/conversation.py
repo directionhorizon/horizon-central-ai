@@ -11,6 +11,7 @@ indéfiniment — ce qui garde les réponses rapides.
 """
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import uuid
@@ -47,13 +48,19 @@ def profile_session_id() -> str:
     return DEFAULT_PROFILE_SESSION if raw is None else raw.strip()
 
 
-def record(db: sqlite3.Connection, sid: str, role: str, content: str) -> None:
+def record(
+    db: sqlite3.Connection,
+    sid: str,
+    role: str,
+    content: str,
+    attachments: list[dict[str, Any]] | None = None,
+) -> None:
     """Enregistre un échange dans le fil de SON canal — **sans jamais le mélanger**.
 
     Chaque plateforme garde son propre fil de discussion. Seule la mémoire durable
     (le profil) est commune : voir `profile` et `remember_exchange`.
     """
-    append(db, sid, role, content)
+    append(db, sid, role, content, attachments)
 
 
 def _profile_row(db: sqlite3.Connection, sid: str):
@@ -163,15 +170,34 @@ def ensure_session(db: sqlite3.Connection, sid: str, title: str = "") -> None:
     db.commit()
 
 
-def append(db: sqlite3.Connection, sid: str, role: str, content: str) -> str:
-    """Enregistre un message dans la session et renvoie son identifiant."""
+def append(
+    db: sqlite3.Connection,
+    sid: str,
+    role: str,
+    content: str,
+    attachments: list[dict[str, Any]] | None = None,
+) -> str:
+    """Enregistre un message dans la session et renvoie son identifiant.
+
+    ``attachments`` : **métadonnées** des pièces jointes (nom, type, taille,
+    identifiant du document). Leur TEXTE vit dans la mémoire documentaire
+    (`documents`) — on ne le duplique pas ici, l'historique reste léger.
+    """
     if role not in _ROLES:
         raise ValueError(f"Rôle invalide : {role}")
     ensure_session(db, sid)
     mid, stamp = str(uuid.uuid4()), now()
     db.execute(
-        "INSERT INTO messages(id,session_id,role,content,created_at) VALUES(?,?,?,?,?)",
-        (mid, sid, role, (content or "")[:MAX_MESSAGE_CHARS], stamp),
+        "INSERT INTO messages(id,session_id,role,content,created_at,attachments)"
+        " VALUES(?,?,?,?,?,?)",
+        (
+            mid,
+            sid,
+            role,
+            (content or "")[:MAX_MESSAGE_CHARS],
+            stamp,
+            json.dumps(list(attachments or []), ensure_ascii=False),
+        ),
     )
     db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (stamp, sid))
     db.commit()
@@ -220,13 +246,26 @@ def history(
 
 
 def transcript(db: sqlite3.Connection, sid: str, *, limit: int = MAX_MESSAGES) -> list[dict[str, Any]]:
-    """Historique complet (avec horodatage) d'une session, pour l'affichage."""
+    """Historique complet (avec horodatage) d'une session, pour l'affichage.
+
+    Les pièces jointes sont relues depuis la colonne JSON : une valeur illisible
+    donne une liste vide — l'historique ne casse jamais.
+    """
     rows = db.execute(
-        "SELECT id, role, content, created_at FROM messages WHERE session_id=? "
+        "SELECT id, role, content, created_at, attachments FROM messages WHERE session_id=? "
         "ORDER BY created_at, id",
         (sid,),
     ).fetchall()
-    items = [dict(row) for row in rows]
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        brut = item.pop("attachments", "[]")
+        try:
+            parsed = json.loads(brut) if brut else []
+        except (TypeError, ValueError):
+            parsed = []
+        item["attachments"] = parsed if isinstance(parsed, list) else []
+        items.append(item)
     return items[-limit:] if limit > 0 else items
 
 

@@ -521,6 +521,17 @@ MIGRATIONS: list[tuple[int, str, tuple[str, ...]]] = [
             "ALTER TABLE orchestrator_runs ADD COLUMN agent_id TEXT NOT NULL DEFAULT ''",
         ),
     ),
+    (
+        # Pièces jointes des messages du poste de travail : métadonnées JSON
+        # (nom, type MIME, taille, document). Le TEXTE extrait vit dans
+        # `documents` (mémoire documentaire) — ici on ne garde que la référence,
+        # pour que l'historique reste léger.
+        21,
+        "messages_attachments",
+        (
+            "ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
 ]
 
 # Orchestrateur pilote P0 : adresse et NOM de variable uniquement, aucune valeur secrète.

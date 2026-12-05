@@ -1,13 +1,55 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bot, CheckCircle2, FileCode2, FileText, Paperclip, Plus, Sparkles, User } from 'lucide-react';
+import { ArrowUp, Bot, CheckCircle2, FileText, Paperclip, Plus, Sparkles, User } from 'lucide-react';
 import { useChatSession } from '../../shared/ChatSessionContext';
 import { AskHero } from '../../components/AskHero';
 import { PageHeader } from '../../components/PageHeader';
 import { modelsApi } from '../../api/models';
-type Upload = {
-  name: string;
-  size: string;
+
+/** Fichier en attente d'envoi : l'objet `File` réel est conservé (jamais son seul nom). */
+type PendingFile = {
+  id: string;
+  file: File;
 };
+
+//: Plafond du texte extrait par fichier (aligné sur le serveur).
+const TEXT_LIMIT = 200_000;
+//: Plafond du nombre de fichiers traités par message (aligné sur le serveur).
+const MAX_FILES = 10;
+
+const formatSize = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+};
+
+/**
+ * Le fichier est-il lisible comme du TEXTE ?
+ *
+ * On se fie au type MIME puis à l'extension. Un binaire (image, PDF, zip…) n'est
+ * PAS extrait : il est transmis avec ses métadonnées, et l'interface le dit —
+ * plutôt que d'inventer un contenu.
+ */
+const isTextLike = (file: File): boolean => {
+  if (file.type.startsWith('text/')) return true;
+  if (/^application\/(json|xml|x-yaml|javascript|typescript)$/.test(file.type)) return true;
+  return /\.(md|txt|csv|tsv|json|ya?ml|xml|html?|css|js|jsx|ts|tsx|py|java|cs|go|rs|rb|php|sql|sh|ini|toml|cfg|conf|log|env)$/i.test(
+    file.name,
+  );
+};
+
+/** Lit un fichier en texte, plafonné. Un binaire renvoie '' (rien n'est inventé). */
+const readAsText = async (file: File): Promise<string> => {
+  if (!isTextLike(file)) return '';
+  try {
+    const text = await file.text();
+    return text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT)}\n\n[...tronqué]` : text;
+  } catch {
+    return '';
+  }
+};
+
+const fileKey = (file: File): string => `${file.name}:${file.size}:${file.lastModified}`;
+
 const SUGGESTIONS = [{
   id: 'rerank',
   label: 'Rédiger un plan de test'
@@ -18,11 +60,11 @@ const SUGGESTIONS = [{
   id: 'tests',
   label: 'Générer des cas d’évaluation'
 }];
-const formatSize = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 export const MainWorkbench = () => {
   const { messages, sendMessage, status, errorMessage, clearError, execution, sessionTitle } = useChatSession();
   const [draft, setDraft] = useState('');
-  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [pending, setPending] = useState<PendingFile[]>([]);
+  const [dragging, setDragging] = useState(false);
   // Disponibilité réelle du fournisseur : lue auprès du backend, jamais déduite
   // d'une exécution précédente (sinon l'accueil annonce « aucun fournisseur »
   // alors que Gemini est bien configuré).
@@ -45,24 +87,47 @@ export const MainWorkbench = () => {
       cancelled = true;
     };
   }, []);
+  /** Ajoute des fichiers (trombone, collage, glisser-déposer) — sans doublon. */
+  const addFiles = (incoming: FileList | File[] | null) => {
+    if (!incoming) return;
+    const list = Array.from(incoming);
+    if (list.length === 0) return;
+    setPending((current) => {
+      const connus = new Set(current.map((item) => fileKey(item.file)));
+      const ajouts = list
+        .filter((file) => !connus.has(fileKey(file)))
+        .map((file) => ({
+          id: `${fileKey(file)}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+        }));
+      return [...current, ...ajouts].slice(0, MAX_FILES);
+    });
+  };
+
+  /**
+   * Envoie le message AVEC ses fichiers.
+   *
+   * Le texte de chaque fichier est extrait ICI (`File.text()`) puis transmis au
+   * serveur : c'est précisément ce qui permet à HORIZON de LIRE la pièce jointe au
+   * lieu de n'en connaître que le nom.
+   */
   const submitMessage = () => {
     const value = draft.trim();
-    if ((!value && uploads.length === 0) || busy) return;
-    const attachment = uploads[0];
-    void sendMessage(value, attachment ? {
-      name: attachment.name,
-      meta: `File · ${attachment.size}`,
-      type: 'document'
-    } : undefined);
+    if ((!value && pending.length === 0) || busy) return;
+    const files = pending;
     setDraft('');
-    setUploads([]);
-  };
-  const handleFiles = (files: FileList | null) => {
-    if (!files) return;
-    setUploads(Array.from(files).map(file => ({
-      name: file.name,
-      size: formatSize(file.size)
-    })));
+    setPending([]);
+    void (async () => {
+      const attachments = await Promise.all(
+        files.map(async (item) => ({
+          name: item.file.name,
+          mime: item.file.type || 'application/octet-stream',
+          size: item.file.size,
+          content: await readAsText(item.file),
+        })),
+      );
+      await sendMessage(value, attachments);
+    })();
   };
   return <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
 
@@ -96,7 +161,7 @@ export const MainWorkbench = () => {
                   </div>
                   <div className={`rounded-2xl border px-5 py-4 text-sm leading-7 shadow-xl ${message.role === 'user' ? 'rounded-tr-md border-cyan-400/20 bg-cyan-400/[0.09] text-[var(--foreground)]' : 'rounded-tl-md border-[var(--border)] bg-[var(--hover)] text-[var(--foreground)] backdrop-blur-xl'}`}>
                     <p>{message.content}</p>
-                    {message.attachment && <div className="mt-4 flex items-center gap-3 rounded-xl border border-[var(--border)] bg-black/20 px-3 py-2.5"><div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--hover)] text-[var(--foreground)]">{message.attachment.type === 'code' ? <FileCode2 size={16} /> : <FileText size={16} />}</div><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--foreground)]">{message.attachment.name}</p><p className="text-[11px] text-[var(--muted-foreground)]">{message.attachment.meta}</p></div></div>}
+                    {message.attachments && message.attachments.length > 0 && <div className="mt-4 space-y-2">{message.attachments.map((attachment, index) => <div key={`${attachment.name}-${index}`} className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-black/20 px-3 py-2.5"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--hover)] text-[var(--foreground)]"><FileText size={16} /></div><div className="min-w-0"><p className="truncate text-xs font-medium text-[var(--foreground)]">{attachment.name}</p><p className="text-[11px] text-[var(--muted-foreground)]">{formatSize(attachment.size)}{attachment.document_id ? ' · texte indexé dans la mémoire' : ' · binaire : contenu non extrait'}</p></div></div>)}</div>}
                   </div>
                 </div>
                 {message.role === 'user' && <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--hover)] text-[var(--foreground)]"><User size={16} /></div>}
@@ -107,20 +172,54 @@ export const MainWorkbench = () => {
             <div className="mb-3 flex flex-wrap gap-2">
               {SUGGESTIONS.map(suggestion => <button key={suggestion.id} type="button" onClick={() => setDraft(suggestion.label)} className="rounded-full border border-[var(--border)] bg-[var(--hover)] px-3 py-1.5 text-xs text-[var(--muted-foreground)] transition hover:border-cyan-400/30 hover:text-cyan-300"><span>{suggestion.label}</span></button>)}
             </div>
-            {uploads.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{uploads.map(upload => <div key={upload.name} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span>{upload.name}</span><span className="text-cyan-400/60">{upload.size}</span><button type="button" aria-label={`Retirer ${upload.name}`} onClick={() => setUploads(current => current.filter(item => item.name !== upload.name))}>×</button></div>)}</div>}
-            <div className="hz-card p-2 shadow-2xl shadow-black/20 backdrop-blur-xl focus-within:border-cyan-400/40">
-              <textarea value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+            {pending.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{pending.map(item => <div key={item.id} className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200"><Paperclip size={13} /><span className="max-w-[240px] truncate">{item.file.name}</span><span className="text-cyan-400/60">{formatSize(item.file.size)}</span><button type="button" aria-label={`Retirer ${item.file.name}`} onClick={() => setPending(current => current.filter(entry => entry.id !== item.id))} className="rounded px-1 hover:bg-cyan-400/20">×</button></div>)}</div>}
+            <div
+              className={`hz-card p-2 shadow-2xl shadow-black/20 backdrop-blur-xl focus-within:border-cyan-400/40 ${dragging ? 'border-cyan-400/70 bg-cyan-400/[0.06]' : ''}`}
+              onDragOver={event => {
                 event.preventDefault();
-                submitMessage();
-              }
-            }} rows={2} placeholder="Posez votre question à HORIZON sur ce projet…" aria-label="Message à HORIZON" className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]" />
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={event => {
+                event.preventDefault();
+                setDragging(false);
+                addFiles(event.dataTransfer?.files ?? null);
+              }}
+            >
+              <textarea
+                value={draft}
+                onChange={event => setDraft(event.target.value)}
+                onPaste={event => {
+                  // Un FICHIER collé ne doit JAMAIS insérer de texte dans le champ :
+                  // on annule l'insertion par défaut (c'est elle qui produisait le
+                  // texte parasite) et on conserve le fichier.
+                  const files = event.clipboardData?.files;
+                  if (files && files.length > 0) {
+                    event.preventDefault();
+                    addFiles(files);
+                  }
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    submitMessage();
+                  }
+                }}
+                rows={2}
+                placeholder="Posez votre question à HORIZON sur ce projet…"
+                aria-label="Message à HORIZON"
+                className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-6 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
+              />
               <div className="flex items-center justify-between border-t border-[var(--border)] px-2 pt-2">
-                <div className="flex items-center gap-1"><input ref={fileInputRef} type="file" multiple className="hidden" onChange={event => handleFiles(event.target.files)} /><button type="button" aria-label="Joindre des fichiers" onClick={() => fileInputRef.current?.click()} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-cyan-300"><Paperclip size={17} /></button><button type="button" aria-label="Nouveau fil" onClick={() => {
+                <div className="flex items-center gap-1"><input ref={fileInputRef} type="file" multiple className="hidden" onChange={event => {
+                  addFiles(event.target.files);
+                  // Remise à zéro : permet de re-sélectionner le MÊME fichier ensuite.
+                  event.target.value = '';
+                }} /><button type="button" aria-label="Joindre des fichiers" onClick={() => fileInputRef.current?.click()} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-cyan-300"><Paperclip size={17} /></button><button type="button" aria-label="Nouveau fil" onClick={() => {
                   setDraft('');
-                  setUploads([]);
-                }} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-[var(--foreground)]"><Plus size={17} /></button><span className="ml-2 hidden text-[11px] text-[var(--muted-foreground)] sm:inline">Entrée pour envoyer · Maj + Entrée pour un saut de ligne</span></div>
-                <button type="button" onClick={submitMessage} aria-label="Envoyer le message" className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-400 text-[#071016] shadow-lg shadow-cyan-400/20 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40" disabled={(!draft.trim() && uploads.length === 0) || busy}><ArrowUp size={17} strokeWidth={2.5} /></button>
+                  setPending([]);
+                }} className="rounded-lg p-2 text-[var(--muted-foreground)] transition hover:bg-[var(--hover)] hover:text-[var(--foreground)]"><Plus size={17} /></button><span className="ml-2 hidden text-[11px] text-[var(--muted-foreground)] sm:inline">{dragging ? 'Déposez le fichier pour le joindre' : 'Entrée pour envoyer · Maj + Entrée pour un saut de ligne'}</span></div>
+                <button type="button" onClick={submitMessage} aria-label="Envoyer le message" className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-400 text-[#071016] shadow-lg shadow-cyan-400/20 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40" disabled={(!draft.trim() && pending.length === 0) || busy}><ArrowUp size={17} strokeWidth={2.5} /></button>
               </div>
             </div>
             <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-[var(--muted-foreground)]"><Sparkles size={12} /> HORIZON peut se tromper. Vérifiez les décisions sensibles sur vos sources locales.</p>

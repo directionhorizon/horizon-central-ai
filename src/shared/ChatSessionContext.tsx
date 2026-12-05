@@ -8,23 +8,34 @@ import React, {
   useState,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { sessionsApi } from '../api/sessions';
+import { sessionsApi, type AttachmentPayload } from '../api/sessions';
 import { ApiError, describeApiError, toApiError } from '../api/errors';
-import type { ExecutionInfo, MessageRole, SessionMessage, SessionSummary } from '../api/types';
+import type {
+  ExecutionInfo,
+  MessageRole,
+  SessionAttachment,
+  SessionMessage,
+  SessionSummary,
+} from '../api/types';
 
-export type ChatAttachment = {
-  name: string;
-  meta: string;
-  type: 'code' | 'document';
-};
+/**
+ * Pièce jointe telle qu'affichée dans une bulle de message.
+ *
+ * Le CONTENU du fichier n'est pas conservé côté client après l'envoi : il vit dans
+ * la mémoire documentaire du serveur (`document_id`). Le fil reste donc léger.
+ */
+export type ChatAttachment = SessionAttachment;
 
 export type ChatMessage = {
   id: string;
   role: MessageRole;
   content: string;
   time: string;
-  attachment?: ChatAttachment;
+  attachments?: ChatAttachment[];
 };
+
+/** Libellé affiché quand un fichier est joint sans message. Le serveur envoie le même. */
+const FALLBACK_TEXT = 'Analyse la ou les pièces jointes ci-dessous.';
 
 /** États explicites de chargement exposés à l'UI. */
 export type ChatSessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -46,10 +57,10 @@ type ChatSessionValue = {
   createSession: (title?: string) => Promise<string | null>;
   ensureSession: () => Promise<string | null>;
   loadSession: (id: string) => Promise<void>;
-  sendMessage: (content: string, attachment?: ChatAttachment) => Promise<void>;
+  sendMessage: (content: string, attachments?: AttachmentPayload[]) => Promise<void>;
   resetSession: () => Promise<void>;
   /** Compatibilité : envoi asynchrone déclenché sans attendre le résultat. */
-  addUserMessage: (content: string, attachment?: ChatAttachment) => void;
+  addUserMessage: (content: string, attachments?: AttachmentPayload[]) => void;
   clearError: () => void;
 };
 
@@ -68,6 +79,7 @@ const toChatMessage = (message: SessionMessage): ChatMessage => ({
   role: message.role,
   content: message.content,
   time: formatTime(message.created_at),
+  attachments: message.attachments ?? [],
 });
 
 /** localStorage : simple mémorisation du dernier identifiant utile. */
@@ -201,9 +213,9 @@ export function ChatSessionProvider({ children }: { children: React.ReactNode })
   }, [createSession]);
 
   const sendMessage = useCallback(
-    async (content: string, attachment?: ChatAttachment): Promise<void> => {
+    async (content: string, attachments: AttachmentPayload[] = []): Promise<void> => {
       const trimmed = content.trim();
-      if (!trimmed && !attachment) return;
+      if (!trimmed && attachments.length === 0) return;
 
       const targetId = await ensureSession();
       if (!targetId) return;
@@ -211,29 +223,28 @@ export function ChatSessionProvider({ children }: { children: React.ReactNode })
       setStatus('loading');
       setError(null);
 
+      // Affichage optimiste : les fichiers apparaissent tout de suite. Le libellé
+      // utilisé quand l'utilisateur n'a rien écrit est décidé par le SERVEUR (qui
+      // reçoit aussi le texte extrait des fichiers) — aucun texte inventé ici.
       const optimistic: ChatMessage = {
         id: `local-${Date.now()}`,
         role: 'user',
-        content: trimmed || 'Please review the attached file.',
+        content: trimmed || FALLBACK_TEXT,
         time: formatTime(undefined),
-        attachment,
+        attachments: attachments.map((item) => ({
+          name: item.name,
+          mime: item.mime,
+          size: item.size,
+          document_id: null,
+        })),
       };
       setMessages((current) => [...current, optimistic]);
 
       try {
-        const response = await sessionsApi.sendMessage(
-          targetId,
-          trimmed || 'Please review the attached file.',
-        );
+        const response = await sessionsApi.sendMessage(targetId, trimmed, attachments);
         setExecution(response.execution);
-        setWarnings(
-          attachment
-            ? [
-                ...response.warnings,
-                `Pièce jointe « ${attachment.name} » non transmise : le backend n'accepte que le champ content.`,
-              ]
-            : response.warnings,
-        );
+        // Plus d'avertissement « pièce jointe non transmise » : elle l'est désormais.
+        setWarnings(response.warnings);
         const detail = await sessionsApi.get(targetId);
         setMessages(detail.messages.map(toChatMessage));
         setSessionTitle(detail.title);
@@ -267,8 +278,8 @@ export function ChatSessionProvider({ children }: { children: React.ReactNode })
   }, [ensureSession]);
 
   const addUserMessage = useCallback(
-    (content: string, attachment?: ChatAttachment): void => {
-      void sendMessage(content, attachment);
+    (content: string, attachments?: AttachmentPayload[]): void => {
+      void sendMessage(content, attachments);
     },
     [sendMessage],
   );

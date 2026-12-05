@@ -5,7 +5,8 @@
  * Contraintes constatées côté backend :
  * - POST /sessions exige un corps JSON (422 sans corps) : on envoie toujours `{}`.
  * - Aucune route DELETE /sessions : la suppression de session n'est pas possible.
- * - POST /sessions/{id}/messages n'accepte qu'un champ `content` (pas de pièce jointe).
+ * - POST /sessions/{id}/messages accepte `content` ET `attachments` (pièces jointes
+ *   dont le texte a été extrait côté navigateur — le serveur ne devine rien).
  */
 
 import { API_ROUTES } from '../config/env';
@@ -20,6 +21,15 @@ import type {
 
 export interface CreateSessionInput {
   title?: string;
+}
+
+/** Pièce jointe transmise au serveur : métadonnées + texte extrait côté navigateur. */
+export interface AttachmentPayload {
+  name: string;
+  mime: string;
+  size: number;
+  /** Texte du fichier (`File.text()`), plafonné. Vide pour un binaire. */
+  content: string;
 }
 
 export const sessionsApi = {
@@ -38,11 +48,21 @@ export const sessionsApi = {
   get: (id: string): Promise<SessionDetail> =>
     http.request<SessionDetail>(API_ROUTES.session(id)),
 
-  /** POST /api/v1/sessions/{id}/messages — réponse 202 avec execution.status. */
-  sendMessage: (id: string, content: string): Promise<MessageAcceptedResponse> =>
+  /**
+   * POST /api/v1/sessions/{id}/messages — réponse 202 avec execution.status.
+   *
+   * `attachments` transporte le TEXTE extrait côté navigateur et ses métadonnées.
+   * `content` peut être vide si au moins une pièce jointe est fournie : le serveur
+   * choisit alors lui-même le libellé affiché (aucun texte parasite inventé ici).
+   */
+  sendMessage: (
+    id: string,
+    content: string,
+    attachments: AttachmentPayload[] = [],
+  ): Promise<MessageAcceptedResponse> =>
     http.request<MessageAcceptedResponse>(API_ROUTES.messages(id), {
       method: 'POST',
-      body: { content },
+      body: { content, attachments },
     }),
 
   /** POST /api/v1/sessions/{id}/reset — supprime les messages de la session. */
